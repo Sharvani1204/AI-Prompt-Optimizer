@@ -31,9 +31,13 @@ def get_embedding_model() -> Optional[Any]:
     global _model
     if _model is None:
         try:
+            # pyrefly: ignore [missing-import]
             from sentence_transformers import SentenceTransformer
             logger.info("Initializing sentence-transformers model (all-MiniLM-L6-v2)...")
-            _model = SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2')
+            _model = SentenceTransformer(
+                "all-MiniLM-L6-v2",
+                cache_folder=r"C:\Users\Administrator\Desktop\AI-Prompt-Optimizer\member1\model_cache"
+            )
         except Exception as e:
             logger.warning(f"Failed to load sentence-transformers model: {e}. "
                            "Semantic similarity will fall back to token overlap.")
@@ -227,6 +231,7 @@ def evaluate_response(original_response: str, optimized_response: str) -> Dict[s
     # Lazy loads the model, encodes sentences, and computes cosine similarity
     try:
         from sklearn.metrics.pairwise import cosine_similarity
+        # pyrefly: ignore [missing-import]
         import numpy as np
         
         model = get_embedding_model()
