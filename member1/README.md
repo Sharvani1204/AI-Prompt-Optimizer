@@ -21,21 +21,15 @@ This module remains completely standalone, decoupled from databases, UIs, APIs, 
 member1/
 │
 ├── __init__.py             # Public interface exposure
+├── __main__.py             # Package execution entry point
+├── main.py                 # Direct application entry point
+├── integration_demo.py     # Dynamic prompt analysis & evaluation runner
 ├── metrics.py              # Explainable heuristic scorers for 7 metrics
 ├── prompt_analyzer.py      # Main analyzer & validation
 ├── weakness_detector.py    # Threshold-based weakness reporting
 ├── prompt_scorer.py        # Weighted quality scoring (Qp) & grade mapping
 ├── response_evaluator.py   # Embedding-based similarity & response quality evaluation
-│
-├── tests/                  # Automated unit tests (pytest)
-│   ├── __init__.py
-│   ├── test_prompt_analyzer.py
-│   ├── test_weakness_detector.py
-│   ├── test_prompt_scorer.py
-│   └── test_response_evaluator.py
-│
-├── README.md               # This documentation
-└── integration_demo.py     # Simple end-to-end integration demo script
+└── README.md               # This documentation
 ```
 
 ---
@@ -78,19 +72,28 @@ Install the required packages using the generated batch script or pip:
 
 ---
 
-## 4. Run Unit Tests & Demonstration
+## 4. Run the Dynamic Application
 
-### Running Unit Tests
-We use `pytest` for all unit testing. To run the tests, make sure your virtual environment is active and execute:
-```bash
-pytest member1/tests/
-```
-All unit tests should pass with 100% success rates.
+The application accepts dynamic user inputs for prompt quality analysis, weakness detection, quality grading, and response evaluation.
 
-### Running the Demonstration
-To see the module run against 9 different prompts and a response comparison sample, run:
+### Interactive Mode:
+Run from the workspace root or from within the `member1/` directory:
 ```bash
+python main.py
+# or
 python member1/integration_demo.py
+# or
+python -m member1
+```
+
+### Command-Line Arguments Mode:
+You can also supply input dynamically via command-line arguments:
+```bash
+python main.py --prompt "Explain machine learning in under 100 words. Format as a markdown table."
+```
+To evaluate responses directly:
+```bash
+python main.py --prompt "Explain ML" --original "ML is where computers learn." --optimized "### Machine Learning\nML is a branch of AI..."
 ```
 
 ---

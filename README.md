@@ -35,12 +35,14 @@ To set up and run Member 1's Prompt Analysis and Response Evaluation module loca
    * Command Prompt: `.venv\Scripts\activate.bat`
    * PowerShell: `.venv\Scripts\Activate.ps1`
    
-3. **Run Unit Tests**:
-   ```bash
-   pytest member1/tests/
-   ```
+3. **Run the Application**:
+   * Interactive mode:
+     ```bash
+     python main.py
+     ```
+     *(or `python member1/integration_demo.py` from within `member1/`)*
+   * Command-line arguments mode:
+     ```bash
+     python main.py --prompt "Explain quantum computing in under 100 words."
+     ```
 
-4. **Run the Demonstration**:
-   ```bash
-   python member1/integration_demo.py
-   ```
