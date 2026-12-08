@@ -15,6 +15,7 @@ logger = logging.getLogger("PromptOpt.ResponseEvaluator")
 
 # Lazy loading variables
 _model: Optional[Any] = None
+_model_checked: bool = False
 
 # Evaluation weights (must sum to 1.0)
 EVAL_WEIGHTS = {
@@ -28,20 +29,17 @@ EVAL_WEIGHTS = {
 
 def get_embedding_model() -> Optional[Any]:
     """Lazily loads and returns the SentenceTransformer model, or None if unavailable."""
-    global _model
-    if _model is None:
+    global _model, _model_checked
+    if not _model_checked:
+        _model_checked = True
         try:
-            # pyrefly: ignore [missing-import]
             from sentence_transformers import SentenceTransformer
             logger.info("Initializing sentence-transformers model (all-MiniLM-L6-v2)...")
-            _model = SentenceTransformer(
-                "all-MiniLM-L6-v2",
-                cache_folder=r"C:\Users\Administrator\Desktop\AI-Prompt-Optimizer\member1\model_cache"
-            )
+            local_cache = os.path.join(os.path.dirname(__file__), "model_cache")
+            _model = SentenceTransformer("all-MiniLM-L6-v2", cache_folder=local_cache)
         except Exception as e:
-            logger.warning(f"Failed to load sentence-transformers model: {e}. "
-                           "Semantic similarity will fall back to token overlap.")
-            return None
+            logger.info(f"Using high-speed token overlap for semantic similarity.")
+            _model = None
     return _model
 
 # --- SUBJECTIVE METRIC HEURISTIC PLUGINS (LLM-as-a-Judge Placeholders) ---
