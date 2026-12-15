@@ -1,73 +1,190 @@
+import os
+from html import escape
 import streamlit as st
-from utils.ui import render_header, DEFAULT_SETTINGS, init_session_state
+from utils.ui import DEFAULT_SETTINGS, init_session_state, render_header
+import api_client
 
 init_session_state()
-render_header("Application Settings", "Configure default LLM parameters, API providers, budgets, and privacy.")
+
+render_header(
+    "Settings",
+    "Manage default target LLM, optimization parameters, API provider status, and backend/database connectivity.",
+    icon_name="settings",
+)
 
 s = st.session_state["settings"]
 
-col_h1, col_h2 = st.columns([4, 1])
-with col_h2:
-    if st.button("Reset to Defaults"):
+h1, h2 = st.columns([3.5, 1.0])
+with h2:
+    if st.button("Reset to Defaults", use_container_width=True):
         st.session_state["settings"] = dict(DEFAULT_SETTINGS)
-        st.toast("Settings reset to defaults.")
+        st.session_state["target_llm"] = DEFAULT_SETTINGS["default_llm"]
+        st.session_state["task_category"] = DEFAULT_SETTINGS["default_category"]
+        st.session_state["quality_threshold"] = DEFAULT_SETTINGS["quality_threshold"]
+        st.session_state["max_iterations"] = DEFAULT_SETTINGS["max_iterations"]
+        st.toast("Settings restored to defaults.")
         st.rerun()
 
-tab1, tab2, tab3, tab4 = st.tabs(["Models & Parameters", "API & Providers", "Budgets & Limits", "Data & Privacy"])
+# 1. Model Configuration & Default Target LLM
+with st.container(border=True):
+    st.markdown('<div class="po-card-title">Model &amp; Optimization Configuration</div>', unsafe_allow_html=True)
+    c1, c2 = st.columns(2, gap="medium")
+    llms = api_client.LLM_OPTIONS
+    cur_llm = s.get("default_llm", "GPT")
+    if cur_llm not in llms:
+        cur_llm = "GPT"
+    s["default_llm"] = c1.selectbox(
+        "Default Target LLM",
+        options=llms,
+        index=llms.index(cur_llm),
+        help="Sets the default LLM selected in New Optimization and LLM Comparison.",
+    )
 
-with tab1:
-    with st.container(border=True):
-        c1, c2 = st.columns(2)
-        llms = ["GPT", "Gemini", "Claude", "Llama"]
-        s["default_llm"] = c1.selectbox("Default Target LLM", llms, index=llms.index(s["default_llm"]))
-        s["max_tokens"] = c2.number_input("Max Tokens", 64, 16384, int(s["max_tokens"]), help="Maximum tokens per generation.")
+    categories = ["General", "Coding", "Education", "Summarization", "Data Analysis", "Creative Writing"]
+    cur_cat = s.get("default_category", "General")
+    if cur_cat not in categories:
+        cur_cat = "General"
+    s["default_category"] = c2.selectbox(
+        "Default Task Category",
+        options=categories,
+        index=categories.index(cur_cat),
+    )
 
-        c3, c4 = st.columns(2)
-        s["temperature"] = c3.slider("Temperature", 0.0, 1.5, float(s["temperature"]), 0.05, help="Controls randomness; lower is more deterministic.")
-        s["top_p"] = c4.slider("Top-P", 0.1, 1.0, float(s["top_p"]), 0.05, help="Nucleus sampling probability mass.")
+    c3, c4 = st.columns(2, gap="medium")
+    s["quality_threshold"] = float(
+        c3.slider(
+            "Default Quality Threshold",
+            min_value=40,
+            max_value=95,
+            value=int(s.get("quality_threshold", 85)),
+            help="Target score threshold passed to POST /optimize.",
+        )
+    )
+    s["max_iterations"] = int(
+        c4.number_input(
+            "Default Max Optimization Iterations",
+            min_value=2,
+            max_value=20,
+            value=int(s.get("max_iterations", 10)),
+            help="Maximum optimization iterations passed to POST /optimize.",
+        )
+    )
 
-        c5, c6 = st.columns(2)
-        s["frequency_penalty"] = c5.slider("Frequency Penalty", -2.0, 2.0, float(s["frequency_penalty"]), 0.1)
-        s["presence_penalty"] = c6.slider("Presence Penalty", -2.0, 2.0, float(s["presence_penalty"]), 0.1)
+    # Sync active defaults to workbench state
+    st.session_state["target_llm"] = s["default_llm"]
+    st.session_state["quality_threshold"] = s["quality_threshold"]
+    st.session_state["max_iterations"] = s["max_iterations"]
 
-        s["stop_sequences"] = st.text_input("Stop Sequences (comma-separated)", value=s["stop_sequences"])
+# 2. API Configuration (Secrets never displayed)
+with st.container(border=True):
+    st.markdown('<div class="po-card-title">API Configuration</div>', unsafe_allow_html=True)
+    s["api_base_url"] = st.text_input(
+        "FastAPI Backend URL",
+        value=str(s.get("api_base_url", api_client.DEFAULT_BASE_URL)),
+        help="Base URL used by PromptOpt UI to call /analyze, /optimize, /generate, /evaluate, /feedback, and /history.",
+    )
 
-        st.divider()
-        b1, b2, b3 = st.columns(3)
-        s["tau"] = b1.slider("Quality Threshold (tau)", 40, 95, int(s["tau"]))
-        s["call_budget"] = b2.number_input("Bayesian Call Budget", 1, 50, int(s["call_budget"]))
-        s["target_score"] = b3.slider("Target Score", 50, 100, int(s["target_score"]))
+    st.caption(
+        "Secret API keys are never displayed. Environment variables are checked automatically; "
+        "you may optionally supply a session-only override below (stored only in memory for this browser session)."
+    )
 
-        # Sync defaults to active workbench state
-        st.session_state["target_llm"] = s["default_llm"]
-        st.session_state["tau"] = s["tau"]
-        st.session_state["call_budget"] = s["call_budget"]
-        st.session_state["target_score"] = s["target_score"]
-
-with tab2:
     providers = [
-        ("OpenAI (GPT)", "OPENAI_API_KEY"),
-        ("Google (Gemini)", "GEMINI_API_KEY"),
-        ("Anthropic (Claude)", "ANTHROPIC_API_KEY"),
-        ("Groq / Meta (Llama)", "GROQ_API_KEY"),
+        ("OpenAI (GPT)", "OPENAI_API_KEY", "Supports live calls in api.py /generate when set."),
+        ("Google (Gemini)", "GEMINI_API_KEY", "Detected for status; api.py currently uses simulated fallback."),
+        ("Anthropic (Claude)", "ANTHROPIC_API_KEY", "Detected for status; api.py currently uses simulated fallback."),
+        ("Groq / Meta (Llama)", "GROQ_API_KEY", "Detected for status; api.py currently uses simulated fallback."),
     ]
-    for label, env_key in providers:
-        with st.container(border=True):
-            cur_val = st.session_state["api_keys"].get(env_key, "")
-            status_pill = '<span class="po-pill po-pill-ok">Connected</span>' if cur_val else '<span class="po-pill po-pill-warn">Missing</span>'
-            st.markdown(f"**{label}** {status_pill}", unsafe_allow_html=True)
-            new_val = st.text_input(f"{env_key}", value=cur_val, type="password", placeholder="sk-...4f9a", key=f"input_{env_key}")
-            st.session_state["api_keys"][env_key] = new_val
+    for label, env_var, note in providers:
+        has_env = bool(os.environ.get(env_var))
+        has_session = bool(st.session_state.get("api_keys", {}).get(env_var)) and not (
+            os.environ.get(env_var) == st.session_state.get("api_keys", {}).get(env_var)
+        )
+        if has_env:
+            pill = '<span class="po-pill po-pill-ok">Configured via Environment</span>'
+        elif st.session_state.get("api_keys", {}).get(env_var):
+            pill = '<span class="po-pill po-pill-accent">Configured for Current Session</span>'
+        else:
+            pill = '<span class="po-pill po-pill-warn">Not Configured (Simulated Mode)</span>'
 
-    st.multiselect("Fallback Model Routing Order", ["GPT", "Gemini", "Claude", "Llama"], default=s["fallback_order"])
+        p_c1, p_c2, p_c3 = st.columns([1.4, 1.8, 0.7])
+        with p_c1:
+            st.markdown(f"**{escape(label)}**<br>{pill}", unsafe_allow_html=True)
+            st.caption(note)
+        with p_c2:
+            # Never populate input value with existing secret
+            new_key = st.text_input(
+                f"Session Override ({env_var})",
+                value="",
+                type="password",
+                placeholder="Enter key to set for current session (not displayed)...",
+                key=f"override_{env_var}",
+            )
+            if new_key.strip():
+                st.session_state["api_keys"][env_var] = new_key.strip()
+        with p_c3:
+            st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
+            if st.button("Clear Session Key", key=f"clear_{env_var}", use_container_width=True):
+                st.session_state["api_keys"][env_var] = os.environ.get(env_var, "")
+                st.toast(f"Cleared session override for {env_var}.")
+                st.rerun()
 
-with tab3:
-    with st.container(border=True):
-        s["per_run_token_cap"] = st.number_input("Per-Run Token Cap", 500, 50000, int(s["per_run_token_cap"]))
-        s["monthly_spend_cap"] = st.number_input("Monthly Spend Cap ($)", 1.0, 500.0, float(s["monthly_spend_cap"]))
-        s["hard_stop_budget"] = st.toggle("Hard-stop optimization when cap is reached (off = warning only)", value=s["hard_stop_budget"])
+# 3. Application Preferences
+with st.container(border=True):
+    st.markdown('<div class="po-card-title">Application Preferences</div>', unsafe_allow_html=True)
+    ap1, ap2 = st.columns(2, gap="medium")
+    s["auto_analyze"] = ap1.toggle(
+        "Auto-analyze prompt before running optimization",
+        value=bool(s.get("auto_analyze", True)),
+        help="Ensures Member 1 metrics and weaknesses are refreshed before POST /optimize.",
+    )
+    s["history_limit"] = int(
+        ap2.number_input(
+            "History Fetch Limit",
+            min_value=10,
+            max_value=200,
+            value=int(s.get("history_limit", 50)),
+            help="Number of records requested from GET /history across Dashboard, Optimization Runs, and History.",
+        )
+    )
 
-with tab4:
-    with st.container(border=True):
-        s["persist_history"] = st.toggle("Persist optimization history to local SQLite", value=s["persist_history"])
-        s["redact_pii"] = st.toggle("Enable PII / sensitive-input redaction before sending to LLM", value=s["redact_pii"])
+# 4. Database & Backend Connection Status
+with st.container(border=True):
+    st.markdown('<div class="po-card-title">Database &amp; Backend Connection Status</div>', unsafe_allow_html=True)
+    if st.button("Refresh Connection Status", type="primary"):
+        st.rerun()
+
+    st1, st2 = st.columns(2, gap="large")
+    with st1:
+        st.markdown("**FastAPI Backend (`/health`)**")
+        try:
+            health = api_client.check_health()
+            st.markdown(
+                f'<span class="po-pill po-pill-ok">Connected · {escape(str(health.get("status", "ok")).upper())}</span>',
+                unsafe_allow_html=True,
+            )
+            st.caption(f"Service: {health.get('service')} v{health.get('version')}")
+            mods = health.get("member_modules", {})
+            if mods:
+                st.markdown(
+                    ", ".join(f"`{k}: {v}`" for k, v in mods.items())
+                )
+        except api_client.APIClientError as exc:
+            st.markdown('<span class="po-pill po-pill-error">Disconnected</span>', unsafe_allow_html=True)
+            st.error(str(exc))
+
+    with st2:
+        st.markdown("**SQLite Database (`promptopt.db`)**")
+        db_info = api_client.check_db_status()
+        if db_info["connected"]:
+            st.markdown('<span class="po-pill po-pill-ok">Connected</span>', unsafe_allow_html=True)
+            st.caption(f"Path: `{db_info['path']}`")
+            counts = db_info.get("counts", {})
+            if counts:
+                for tbl, cnt in counts.items():
+                    st.markdown(f"- `{tbl}`: **{cnt}** record(s)")
+            else:
+                st.caption("Connected, no tables initialized yet.")
+        else:
+            st.markdown('<span class="po-pill po-pill-warn">Unavailable</span>', unsafe_allow_html=True)
+            st.caption(db_info.get("error") or "Database not reachable.")

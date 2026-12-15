@@ -1,4 +1,7 @@
+from html import escape
+from typing import List
 import streamlit as st
+from utils.ui import PALETTE
 
 METRIC_LABELS = {
     "clarity": "Clarity",
@@ -10,76 +13,78 @@ METRIC_LABELS = {
     "examples": "Examples",
 }
 
-
-def init_session_state() -> None:
-    """Initialize shared state across all PromptOpt pages."""
-    defaults = {
-        "prompt": "",
-        "target_llm": "GPT",
-        "task_category": "General",
-        "examples": "",
-        "tau": 75,
-        "call_budget": 12,
-        "target_score": 80,
-        "analysis": None,
-        "optimization": None,
-        "original_generation": None,
-        "optimized_generation": None,
-        "evaluation": None,
-    }
-    for key, val in defaults.items():
-        if key not in st.session_state:
-            st.session_state[key] = val
+RESPONSE_METRIC_LABELS = {
+    "relevance": "Relevance",
+    "accuracy": "Accuracy",
+    "completeness": "Completeness",
+    "coherence": "Coherence",
+    "helpfulness": "Helpfulness",
+    "semantic_similarity": "Semantic Similarity",
+}
 
 
-def render_stepper(active_stage: int) -> None:
-    """Render the 3-stage pipeline stepper (1=Analysis, 2=Optimization, 3=Evaluation)."""
-    stages = [
-        (1, "Stage 1: Input, Analysis & Threshold"),
-        (2, "Stage 2: Candidates, Bayesian Search & Generate"),
-        (3, "Stage 3: Evaluate, Compare & Records"),
-    ]
-    parts = ['<div class="po-stepper">']
-    for num, label in stages:
-        if num < active_stage:
-            cls = "po-step po-step-done"
-        elif num == active_stage:
-            cls = "po-step po-step-active"
-        else:
-            cls = "po-step"
-        parts.append(f'<div class="{cls}">{label}</div>')
-    parts.append("</div>")
-    st.markdown("".join(parts), unsafe_allow_html=True)
+def to_pct_score(raw_value: float) -> float:
+    """Normalize Member 1 [0.0, 1.0] metric values to a [0, 100] scale if needed."""
+    val = float(raw_value)
+    if 0.0 <= val <= 1.0:
+        val *= 100.0
+    return max(0.0, min(100.0, val))
 
 
-def render_metric_bar(key: str, score: float, weak_threshold: float = 50.0) -> None:
-    """Render a single metric bar with monospace score and orange pill if below threshold."""
-    label = METRIC_LABELS.get(key, key.replace("_", " ").title())
-    is_weak = score < weak_threshold
-    color = "#9A4605" if is_weak else "#0B6B5F"
-    pill = '<span class="po-pill po-pill-warn">WEAK</span>' if is_weak else ""
-    pct = max(0.0, min(100.0, float(score)))
+def render_metric_bar(key: str, score: float, weak_threshold: float = 40.0, label_map=None) -> None:
+    """Render a metric progress bar using PromptOpt's navy/success/warning/error palette."""
+    labels = label_map or METRIC_LABELS
+    label = labels.get(key, key.replace("_", " ").title())
+    pct = to_pct_score(score)
+
+    if pct < weak_threshold:
+        color = PALETTE["error"]
+        pill = '<span class="po-pill po-pill-error">WEAK</span>'
+    elif pct < 70.0:
+        color = PALETTE["warning"]
+        pill = '<span class="po-pill po-pill-warn">FAIR</span>'
+    else:
+        color = PALETTE["success"]
+        pill = ""
 
     html = f"""
     <div class="po-metric-row">
         <div class="po-metric-header">
-            <span class="po-metric-label">{label} {pill}</span>
-            <span class="po-metric-value" style="color: {color};">{pct:.1f}</span>
+            <span class="po-metric-label">{escape(label)} {pill}</span>
+            <span class="po-metric-value" style="color: {color};">{pct:.1f}%</span>
         </div>
         <div class="po-bar-track">
-            <div class="po-bar-fill" style="width: {pct}%; background-color: {color};"></div>
+            <div class="po-bar-fill" style="width: {pct:.1f}%; background-color: {color};"></div>
         </div>
     </div>
     """
     st.markdown(html, unsafe_allow_html=True)
 
 
-def render_verdict_banner(score: float, tau: int) -> None:
-    """Render threshold decision banner comparing score against tau."""
-    if score >= tau:
+def render_verdict_banner(score: float, threshold: float, grade: str = "") -> None:
+    """Render threshold decision banner comparing prompt score against quality_threshold."""
+    grade_str = f" (Grade: {escape(grade)})" if grade else ""
+    if score >= threshold:
         cls = "po-verdict po-verdict-ok"
-        msg = f"PASS: Score {score:.1f} meets or exceeds threshold tau ({tau}). Optimization is optional."
+        msg = (
+            f"Quality threshold met: Score {score:.1f}/100{grade_str} meets or exceeds "
+            f"target threshold ({threshold:.0f})."
+        )
     else:
         cls = "po-verdict po-verdict-warn"
-        msg = f"BELOW THRESHOLD: Score {score:.1f} is below tau ({tau}). Optimization recommended."
+        msg = (
+            f"Below target threshold: Score {score:.1f}/100{grade_str} is below "
+            f"{threshold:.0f}. Bayesian Search and Gradient-Inspired Refinement recommended."
+        )
     st.markdown(f'<div class="{cls}">{msg}</div>', unsafe_allow_html=True)
+
+
+def render_weaknesses_list(weaknesses: List[str]) -> None:
+    if not weaknesses:
+        st.success("No major structural weaknesses detected below threshold.")
+        return
+    for item in weaknesses:
+        st.markdown(
+            f'<div class="po-verdict po-verdict-warn" style="margin:6px 0; padding:8px 12px;">{escape(item)}</div>',
+            unsafe_allow_html=True,
+        )

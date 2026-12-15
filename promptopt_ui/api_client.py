@@ -1,11 +1,55 @@
 import os
-from typing import Any, Dict, List, Optional
+import sqlite3
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
 import requests
 import streamlit as st
 
-BASE_URL = os.environ.get("PROMPTOPT_API_URL", "http://localhost:8000")
+DEFAULT_BASE_URL = os.environ.get("PROMPTOPT_API_URL", "http://localhost:8000")
 USE_MOCKS = os.environ.get("USE_MOCKS", "false").lower() in ("1", "true", "yes")
-TIMEOUT = 15
+TIMEOUT = 20
+
+LLM_OPTIONS = ["GPT", "Gemini", "Claude", "Llama"]
+MODEL_NAME_MAP = {
+    "GPT": "gpt-4o",
+    "Gemini": "gemini-1.5-pro",
+    "Claude": "claude-3.5-sonnet",
+    "Llama": "llama-3",
+}
+PROVIDER_ENV_MAP = {
+    "GPT": "OPENAI_API_KEY",
+    "Gemini": "GEMINI_API_KEY",
+    "Claude": "ANTHROPIC_API_KEY",
+    "Llama": "GROQ_API_KEY",
+}
+
+
+def resolve_model_name(llm_label: str) -> str:
+    return MODEL_NAME_MAP.get(llm_label, llm_label)
+
+
+def friendly_llm_name(model_name: str) -> str:
+    if not model_name:
+        return "Unspecified"
+    low = model_name.lower()
+    if "gpt" in low:
+        return "GPT"
+    if "gemini" in low:
+        return "Gemini"
+    if "claude" in low:
+        return "Claude"
+    if "llama" in low:
+        return "Llama"
+    return model_name
+
+
+def get_base_url() -> str:
+    try:
+        url = st.session_state.get("settings", {}).get("api_base_url", DEFAULT_BASE_URL)
+        return (url or DEFAULT_BASE_URL).rstrip("/")
+    except Exception:
+        return DEFAULT_BASE_URL.rstrip("/")
 
 
 @st.cache_resource
@@ -18,192 +62,251 @@ class APIClientError(Exception):
 
 
 def _request(method: str, endpoint: str, **kwargs: Any) -> Any:
-    url = f"{BASE_URL}{endpoint}"
+    base_url = get_base_url()
+    url = f"{base_url}{endpoint}"
     try:
         resp = get_http_session().request(method, url, timeout=TIMEOUT, **kwargs)
         resp.raise_for_status()
         return resp.json()
     except requests.exceptions.ConnectionError as exc:
-        raise APIClientError(f"Cannot connect to backend at {BASE_URL}. Is FastAPI running?") from exc
+        raise APIClientError(f"Cannot connect to FastAPI backend at {base_url}. Start api.py to enable live analysis and persistence.") from exc
     except requests.exceptions.Timeout as exc:
         raise APIClientError(f"Request to {endpoint} timed out after {TIMEOUT}s.") from exc
     except requests.exceptions.HTTPError as exc:
         detail = exc.response.text if exc.response is not None else str(exc)
-        raise APIClientError(f"API error ({exc.response.status_code}) on {endpoint}: {detail}") from exc
+        status = exc.response.status_code if exc.response is not None else "HTTP"
+        raise APIClientError(f"API error ({status}) on {endpoint}: {detail}") from exc
 
 
-def _post(endpoint: str, payload: Dict[str, Any]) -> Dict[str, Any]:
-    return _request("POST", endpoint, json=payload)
+def raw_request(
+    method: str,
+    endpoint: str,
+    payload: Optional[Dict[str, Any]] = None,
+    params: Optional[Dict[str, Any]] = None,
+) -> Tuple[Optional[int], float, Any, Optional[str]]:
+    """Execute a raw HTTP request for the API Console without raising on HTTP error statuses."""
+    base_url = get_base_url()
+    url = f"{base_url}{endpoint}"
+    t0 = time.perf_counter()
+    try:
+        resp = get_http_session().request(
+            method,
+            url,
+            json=payload if method.upper() != "GET" else None,
+            params=params,
+            timeout=TIMEOUT,
+        )
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        try:
+            body: Any = resp.json()
+        except ValueError:
+            body = resp.text
+        return resp.status_code, elapsed_ms, body, None
+    except requests.exceptions.RequestException as exc:
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        return None, elapsed_ms, None, str(exc)
 
 
-def _get(endpoint: str, params: Optional[Dict[str, Any]] = None) -> Any:
-    return _request("GET", endpoint, params=params)
-
-
-def analyze_prompt(prompt: str, task_category: str = "General") -> Dict[str, Any]:
-    """POST /analyze -> metrics, score (0-100), grade, weaknesses."""
+def check_health() -> Dict[str, Any]:
+    """GET /health -> FastAPI service and module status."""
     if USE_MOCKS:
         return {
-            "prompt_id": 1,  # TODO: match Pydantic field in api.py
-            "score": 58.0,
-            "grade": "C",
+            "status": "mock",
+            "service": "PromptOpt API (Mock Mode)",
+            "version": "1.0.0",
+            "member_modules": {"member1": "mock", "member2": "mock", "member3": "mock"},
+        }
+    return _request("GET", "/health")
+
+
+def analyze_prompt(prompt: str) -> Dict[str, Any]:
+    """POST /analyze -> metrics (0-1), overall_score (0-100), grade, weaknesses."""
+    if USE_MOCKS:
+        return {
+            "prompt_id": 1,
+            "prompt": prompt,
+            "overall_score": 58.0,
+            "grade": "Weak",
             "metrics": {
-                "clarity": 72.0,
-                "context": 44.0,
-                "specificity": 55.0,
-                "intent": 80.0,
-                "constraints": 38.0,
-                "output_format": 42.0,
-                "examples": 30.0,
+                "clarity": 0.72,
+                "context": 0.44,
+                "specificity": 0.55,
+                "intent": 0.80,
+                "constraints": 0.38,
+                "output_format": 0.42,
+                "examples": 0.30,
             },
             "weaknesses": [
-                "Missing explicit output format specification.",
-                "Insufficient constraints on length, tone, or boundaries.",
-                "No few-shot examples provided for edge cases.",
+                "No output format specified: Define the desired output structure.",
+                "No constraints specified: Set limits or boundaries.",
+                "No examples provided: Use few-shot examples.",
             ],
         }
-    # TODO: verify payload keys against api.py AnalyzeRequest
-    return _post("/analyze", {"prompt": prompt, "task_category": task_category})
+    return _request("POST", "/analyze", json={"prompt": prompt})
 
 
 def optimize_prompt(
     prompt: str,
-    target_llm: str = "GPT",
-    task_category: str = "General",
-    tau: int = 75,
-    call_budget: int = 12,
-    target_score: int = 80,
-    examples: str = "",
+    prompt_id: Optional[int] = None,
+    quality_threshold: float = 85.0,
+    max_iterations: int = 10,
 ) -> Dict[str, Any]:
-    """POST /optimize -> Bayesian search + text feedback refinement."""
+    """POST /optimize -> Bayesian search + gradient-inspired refinement."""
     if USE_MOCKS:
         return {
+            "prompt_id": prompt_id or 1,
+            "original_prompt": prompt,
+            "original_score": 58.0,
             "optimized_prompt": (
-                f"Role: Expert assistant for {task_category}.\n"
-                f"Task: {prompt.strip()}\n"
-                "Constraints: Be concise, factual, and structured.\n"
-                "Output Format: Return a numbered list with a 1-sentence summary."
+                f"{prompt.strip()}\n"
+                "[Context: Provide sufficient background information.]\n"
+                "[Constraints: Keep the response concise and factual.]\n"
+                "[Format: Structure the output using clear headings and bullet points.]"
             ),
-            "initial_score": 58.0,
-            "final_score": 84.5,
-            "calls_used": 7,  # TODO: match api.py field
-            "call_budget": call_budget,
-            "intent_similarity": 0.87,  # TODO: match api.py field (floor 0.80)
-            "pattern": "Few-Shot" if examples.strip() else "CoT",
-            "pattern_reason": "Few-shot examples provided; structured reasoning improves specificity." if examples.strip() else "Task benefits from explicit step-by-step reasoning cues.",
-            "stop_rule_fired": "target_score_reached",  # TODO: match api.py field
-            "hyperparameters": {
-                "tau": tau,
-                "call_budget": call_budget,
-                "target_score": target_score,
-                "intent_floor": 0.80,
-                "n_initial_points": 3,
-            },
-            "candidates": [
-                {"iteration": 1, "source": "Bayesian", "strategy": "Zero-Shot", "pattern": "Zero-Shot", "tokens": 38, "score": 66.0, "similarity": 0.92, "status": "new_best", "selected": False},
-                {"iteration": 2, "source": "Bayesian", "strategy": "CoT", "pattern": "CoT", "tokens": 52, "score": 73.5, "similarity": 0.89, "status": "new_best", "selected": False},
-                {"iteration": 3, "source": "Bayesian", "strategy": "Zero-Shot", "pattern": "Zero-Shot", "tokens": 41, "score": 69.0, "similarity": 0.91, "status": "not_better", "selected": False},
-                {"iteration": 4, "source": "Refinement", "strategy": "Constraint+Format", "pattern": "CoT", "tokens": 64, "score": 79.0, "similarity": 0.88, "status": "new_best", "selected": False},
-                {"iteration": 5, "source": "Refinement", "strategy": "Schema+Clarity", "pattern": "CoT", "tokens": 71, "score": 84.5, "similarity": 0.87, "status": "new_best", "selected": True},
+            "optimized_score": 84.5,
+            "prompting_technique": "Zero-Shot",
+            "iterations": 4,
+            "candidates_tested": 4,
+            "optimization_history": [
+                {"iteration": 1, "index": 0, "score": 58.0},
+                {"iteration": 2, "index": 1, "score": 68.5},
+                {"iteration": 3, "index": 2, "score": 76.0},
+                {"iteration": 4, "index": 3, "score": 84.5},
             ],
-            "refinement_rounds": [
-                {
-                    "round": 1,
-                    "critic_feedback": "Missing explicit constraints on length and tone (text feedback, not model gradients).",
-                    "removed_text": "Tell me about",
-                    "added_text": "Role: Expert assistant. Constraints: Be concise, factual, and structured.",
-                    "score_before": 73.5,
-                    "score_after": 79.0,
-                },
-                {
-                    "round": 2,
-                    "critic_feedback": "Output format is unspecified; add numbered list schema (text feedback, not model gradients).",
-                    "removed_text": "",
-                    "added_text": "Output Format: Return a numbered list with a 1-sentence summary.",
-                    "score_before": 79.0,
-                    "score_after": 84.5,
-                },
-            ],
-            "estimated_optimization_cost_wh": 0.42,  # TODO: match api.py field
+            "improved": True,
         }
-    # TODO: verify payload keys against api.py OptimizeRequest
-    return _post(
-        "/optimize",
-        {
-            "prompt": prompt,
-            "target_llm": target_llm,
-            "task_category": task_category,
-            "tau": tau,
-            "call_budget": call_budget,
-            "target_score": target_score,
-            "examples": examples,
-        },
-    )
+    payload: Dict[str, Any] = {
+        "prompt": prompt,
+        "quality_threshold": float(quality_threshold),
+        "max_iterations": int(max_iterations),
+    }
+    if prompt_id is not None:
+        payload["prompt_id"] = int(prompt_id)
+    return _request("POST", "/optimize", json=payload)
 
 
-def generate_response(prompt: str, provider: str = "GPT") -> Dict[str, Any]:
-    """POST /generate -> LLM response with simulated fallback."""
+def generate_response(
+    prompt: str,
+    model_name: str = "gpt-4o",
+    is_optimized: bool = False,
+    api_key: Optional[str] = None,
+) -> Dict[str, Any]:
+    """POST /generate -> LLM response with measured client latency."""
+    resolved_model = resolve_model_name(model_name)
     if USE_MOCKS:
         return {
-            "provider": provider,
-            "simulated": True,
-            "response": f"[Simulated {provider} output]\n1. Clear structured response to: {prompt[:80]}...",
-            "tokens_used": 145,
-            "estimated_energy_wh": 0.18,  # TODO: match api.py field
+            "model_name": resolved_model,
+            "is_optimized": is_optimized,
+            "response_text": f"[Mock {resolved_model}] Sample output for: {prompt[:80]}",
+            "latency_s": 0.05,
         }
-    # TODO: verify payload keys against api.py GenerateRequest
-    return _post("/generate", {"prompt": prompt, "provider": provider})
+    payload: Dict[str, Any] = {
+        "prompt": prompt,
+        "model_name": resolved_model,
+        "is_optimized": bool(is_optimized),
+    }
+    if api_key:
+        payload["api_key"] = api_key
+    t0 = time.perf_counter()
+    data = _request("POST", "/generate", json=payload)
+    data["latency_s"] = round(time.perf_counter() - t0, 3)
+    return data
 
 
 def evaluate_responses(
-    original_prompt: str,
-    optimized_prompt: str,
     original_response: str,
     optimized_response: str,
+    model_name: str = "gpt-4o",
+    prompt_id: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """POST /evaluate -> embedding similarity + structural comparison."""
+    """POST /evaluate -> Member 1 semantic similarity + structural comparison."""
+    resolved_model = resolve_model_name(model_name)
     if USE_MOCKS:
         return {
-            "semantic_similarity": 0.89,
-            "original_structure_score": 54.0,
-            "optimized_structure_score": 88.0,
-            "improvement_pct": 62.9,
-            "estimated_net_energy_saving_wh": 0.11,  # TODO: includes optimization cost
+            "prompt_id": prompt_id,
+            "model_name": resolved_model,
+            "metrics": {
+                "relevance": 0.88,
+                "accuracy": 0.85,
+                "completeness": 0.82,
+                "coherence": 0.84,
+                "helpfulness": 0.85,
+                "semantic_similarity": 0.76,
+            },
+            "overall_score": 84,
+            "improvement": 14.5,
+            "better_response": "optimized",
         }
-    # TODO: verify payload keys against api.py EvaluateRequest
-    return _post(
-        "/evaluate",
-        {
-            "original_prompt": original_prompt,
-            "optimized_prompt": optimized_prompt,
-            "original_response": original_response,
-            "optimized_response": optimized_response,
-        },
-    )
+    payload: Dict[str, Any] = {
+        "model_name": resolved_model,
+        "original_response": original_response,
+        "optimized_response": optimized_response,
+    }
+    if prompt_id is not None:
+        payload["prompt_id"] = int(prompt_id)
+    return _request("POST", "/evaluate", json=payload)
 
 
-def submit_feedback(prompt_id: int, rating: int, comment: str) -> Dict[str, Any]:
-    """POST /feedback -> store rating + comment in SQLite."""
+def submit_feedback(
+    rating: int,
+    comments: str = "",
+    prompt_id: Optional[int] = None,
+) -> Dict[str, Any]:
+    """POST /feedback -> store rating + comments in SQLite."""
     if USE_MOCKS:
-        return {"status": "saved", "prompt_id": prompt_id, "rating": rating}
-    # TODO: verify payload keys against api.py FeedbackRequest
-    return _post("/feedback", {"prompt_id": prompt_id, "rating": rating, "comment": comment})
+        return {
+            "id": 1,
+            "prompt_id": prompt_id,
+            "rating": rating,
+            "comments": comments,
+            "status": "feedback_recorded",
+        }
+    payload: Dict[str, Any] = {"rating": int(rating), "comments": comments or ""}
+    if prompt_id is not None:
+        payload["prompt_id"] = int(prompt_id)
+    return _request("POST", "/feedback", json=payload)
 
 
-@st.cache_data(ttl=30)
-def get_history(limit: int = 25) -> List[Dict[str, Any]]:
-    """GET /history -> past runs from SQLite."""
+def get_history(limit: int = 50) -> List[Dict[str, Any]]:
+    """GET /history -> list of prompt records with nested optimizations, responses, feedbacks."""
     if USE_MOCKS:
-        return [
-            {
-                "id": 1,
-                "prompt_text": "Explain quantum computing to a beginner.",
-                "initial_score": 58.0,
-                "final_score": 84.5,
-                "grade": "B",
-                "target_llm": "GPT",
-                "created_at": "2026-12-06 16:45:00",
-            }
-        ]
-    # TODO: verify response shape against api.py
-    return _get("/history", params={"limit": limit})
+        return []
+    data = _request("GET", "/history", params={"limit": int(limit)})
+    if isinstance(data, dict):
+        return data.get("history", [])
+    if isinstance(data, list):
+        return data
+    return []
+
+
+def check_db_status() -> Dict[str, Any]:
+    """Safely inspect local SQLite database connectivity and table counts without exposing secrets."""
+    root_dir = Path(__file__).resolve().parent.parent
+    db_path = Path(os.environ.get("PROMPTOPT_DB_PATH", str(root_dir / "promptopt.db")))
+    result: Dict[str, Any] = {
+        "path": str(db_path),
+        "exists": db_path.exists(),
+        "connected": False,
+        "counts": {},
+        "error": None,
+    }
+    if not db_path.exists():
+        result["error"] = "Database file not found yet (will be created on first API write)."
+        return result
+    try:
+        with sqlite3.connect(str(db_path), timeout=3.0) as conn:
+            cur = conn.cursor()
+            tables = [
+                row[0]
+                for row in cur.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            ]
+            for tbl in ("prompts", "optimized_prompts", "responses", "feedbacks"):
+                if tbl in tables:
+                    cnt = cur.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0]
+                    result["counts"][tbl] = int(cnt)
+            result["connected"] = True
+    except Exception as exc:
+        result["error"] = str(exc)
+    return result
