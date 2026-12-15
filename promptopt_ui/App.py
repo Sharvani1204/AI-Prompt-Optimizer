@@ -23,215 +23,150 @@ inject_ui()
 
 def _format_timestamp(ts: Optional[str]) -> str:
     if not ts:
-        return "Unknown"
+        return "—"
     return str(ts).replace("T", " ")[:16]
 
 
-def _load_dashboard_history(limit: int) -> Tuple[List[Dict[str, Any]], Optional[str]]:
+def _load_dashboard_history(limit: int) -> Tuple[List[Dict[str, Any]], bool]:
     try:
         rows = api_client.get_history(limit=limit)
-        return rows, None
-    except api_client.APIClientError as exc:
-        return [], str(exc)
+        return rows, True
+    except api_client.APIClientError:
+        return [], False
 
 
-def _compute_stats(history: List[Dict[str, Any]], backend_error: Optional[str]) -> Dict[str, Tuple[str, str]]:
-    if backend_error:
-        return {
-            "runs": ("Unavailable", "Backend API offline"),
-            "avg_score": ("Unavailable", "Start FastAPI to load DB metrics"),
-            "token_savings": ("Not tracked", "No live telemetry stored"),
-            "budget": ("Not tracked", "No billing ledger configured"),
-        }
-
-    total_prompts = len(history)
-    total_opt_runs = sum(len(item.get("optimizations", [])) for item in history)
-
-    latest_scores: List[float] = []
-    lifts: List[float] = []
-    for item in history:
-        base_score = item.get("overall_score")
-        opts = item.get("optimizations", [])
-        if opts:
-            latest_opt = opts[-1]
-            opt_score = latest_opt.get("optimized_score")
-            if opt_score is not None:
-                latest_scores.append(float(opt_score))
-                if base_score is not None:
-                    lifts.append(float(opt_score) - float(base_score))
-                continue
-        if base_score is not None:
-            latest_scores.append(float(base_score))
-
-    if total_opt_runs == 0 and total_prompts == 0:
-        runs_val = "0"
-        runs_sub = "No optimization runs recorded yet"
+def _compute_stats(history: List[Dict[str, Any]], backend_online: bool) -> Dict[str, Tuple[str, str]]:
+    if not backend_online:
+        runs_val = "—"
+        runs_sub = "Connect backend to load run count"
     else:
+        total_opt_runs = sum(len(item.get("optimizations", [])) for item in history)
         runs_val = str(total_opt_runs)
-        runs_sub = f"Across {total_prompts} analyzed prompt(s)"
+        runs_sub = (
+            f"Across {len(history)} analyzed prompt(s)"
+            if history
+            else "No optimization runs recorded yet"
+        )
 
-    if latest_scores:
-        avg_s = sum(latest_scores) / len(latest_scores)
-        avg_val = f"{avg_s:.1f} / 100"
-        if lifts:
-            avg_lift = sum(lifts) / len(lifts)
-            avg_sub = f"Avg optimization lift: {avg_lift:+.1f} pts"
-        else:
-            avg_sub = f"Based on {len(latest_scores)} scored prompt(s)"
-    else:
-        avg_val = "No data"
-        avg_sub = "Run Analyze or Optimize to score prompts"
-
-    max_iters = int(st.session_state.get("settings", {}).get("max_iterations", 10))
     return {
         "runs": (runs_val, runs_sub),
-        "avg_score": (avg_val, avg_sub),
-        "token_savings": ("Not tracked", "Token usage is not persisted in SQLite"),
-        "budget": (f"{max_iters} iters / run", "API spend telemetry not tracked"),
+        "avg_score": ("Not tracked yet", "Available once scoring aggregation is enabled"),
+        "token_savings": ("Not tracked yet", "Available once token telemetry is stored"),
+        "budget": ("Not tracked yet", "Available once usage billing is enabled"),
     }
 
 
 def render_dashboard() -> None:
+    base_url = api_client.get_base_url()
     history_limit = int(st.session_state.get("settings", {}).get("history_limit", 50))
-    history, backend_error = _load_dashboard_history(limit=history_limit)
+    history, backend_online = _load_dashboard_history(limit=history_limit)
 
     # A. Welcome Section
     st.markdown(
         """
         <div class="po-hero-banner">
-            <div class="po-project-subtitle">AI Prompt Optimization &amp; Evaluation Workbench</div>
+            <div class="po-project-subtitle">AI PROMPT OPTIMIZATION &amp; EVALUATION WORKBENCH</div>
             <h1>PromptOpt Workbench</h1>
-            <p>Analyze, optimize, and evaluate prompts across multiple LLMs using Bayesian Search and Gradient-Based Refinement.</p>
+            <p>Analyze, optimize, and evaluate prompts across multiple LLMs.</p>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    if backend_error:
-        st.warning(f"Backend connection notice: {backend_error}")
+    if not backend_online:
+        warn_col, retry_col = st.columns([4.2, 0.8], vertical_alignment="center")
+        with warn_col:
+            st.warning(f"Backend not reachable at {base_url}. Start it with: uvicorn api:app --port 8000")
+        with retry_col:
+            if st.button("Retry", key="dash_retry_backend", use_container_width=True):
+                api_client.is_backend_online.clear()
+                st.rerun()
 
     # B. Statistics Cards
-    stats = _compute_stats(history, backend_error)
+    stats = _compute_stats(history, backend_online)
     c1, c2, c3, c4 = st.columns(4, gap="medium")
     with c1:
         render_stat_card("Total Optimization Runs", stats["runs"][0], stats["runs"][1], "workflow")
     with c2:
-        render_stat_card("Average Prompt Quality Score", stats["avg_score"][0], stats["avg_score"][1], "bar-chart-3")
+        render_stat_card("Average Prompt Quality Score", stats["avg_score"][0], stats["avg_score"][1], "chart-no-axes-combined")
     with c3:
         render_stat_card("Estimated Token Savings", stats["token_savings"][0], stats["token_savings"][1], "zap")
     with c4:
-        render_stat_card("Remaining Budget", stats["budget"][0], stats["budget"][1], "shield-check")
+        render_stat_card("Remaining Budget", stats["budget"][0], stats["budget"][1], "wallet")
 
-    st.markdown("<div style='height: 16px;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height: 18px;'></div>", unsafe_allow_html=True)
 
     # C. Quick Actions
     st.subheader("Quick Actions")
     qa1, qa2, qa3, qa4 = st.columns(4, gap="medium")
     with qa1:
         with st.container(border=True):
-            st.markdown(
-                f"{lucide_icon('wand-sparkles', 18, PALETTE['navy'])} **New Optimization**",
-                unsafe_allow_html=True,
-            )
-            st.caption("Analyze weaknesses and run Bayesian + text refinement.")
+            st.markdown(f"{lucide_icon('wand-sparkles', 18, PALETTE['navy'])} **New Optimization**", unsafe_allow_html=True)
+            st.caption("Analyze and optimize a prompt.")
             if st.button("New Optimization", key="qa_new_opt", type="primary", use_container_width=True):
                 st.session_state["active_view"] = "New Optimization"
                 st.rerun()
     with qa2:
         with st.container(border=True):
-            st.markdown(
-                f"{lucide_icon('git-compare-arrows', 18, PALETTE['navy'])} **Compare LLMs**",
-                unsafe_allow_html=True,
-            )
-            st.caption("Benchmark GPT, Gemini, Claude, and Llama responses.")
+            st.markdown(f"{lucide_icon('git-compare-arrows', 18, PALETTE['navy'])} **Compare LLMs**", unsafe_allow_html=True)
+            st.caption("Benchmark outputs across LLMs.")
             if st.button("Compare LLMs", key="qa_compare", use_container_width=True):
                 st.session_state["active_view"] = "LLM Comparison"
                 st.rerun()
     with qa3:
         with st.container(border=True):
-            st.markdown(
-                f"{lucide_icon('history', 18, PALETTE['navy'])} **View History**",
-                unsafe_allow_html=True,
-            )
-            st.caption("Inspect stored prompt scores, runs, and feedback.")
+            st.markdown(f"{lucide_icon('history', 18, PALETTE['navy'])} **View History**", unsafe_allow_html=True)
+            st.caption("Browse past runs and scores.")
             if st.button("View History", key="qa_history", use_container_width=True):
                 st.session_state["active_view"] = "History"
                 st.rerun()
     with qa4:
         with st.container(border=True):
-            st.markdown(
-                f"{lucide_icon('terminal-square', 18, PALETTE['navy'])} **Open API Console**",
-                unsafe_allow_html=True,
-            )
-            st.caption("Test FastAPI endpoints and inspect JSON payloads.")
+            st.markdown(f"{lucide_icon('terminal-square', 18, PALETTE['navy'])} **Open API Console**", unsafe_allow_html=True)
+            st.caption("Inspect API endpoints and JSON.")
             if st.button("Open API Console", key="qa_api", use_container_width=True):
                 st.session_state["active_view"] = "API Console"
                 st.rerun()
 
-    st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height: 18px;'></div>", unsafe_allow_html=True)
 
-    # D & E. Recent Optimization Activity
+    # D. Recent Optimization Activity (Latest 5 runs)
     st.subheader("Recent Optimization Activity")
-    if backend_error:
+    if not backend_online or not history:
         render_empty_state(
-            "Unable to load recent optimization activity",
-            "Start the FastAPI backend (uvicorn api:app --port 8000) and refresh to view stored SQLite runs.",
-            icon_name="server",
-        )
-        return
-
-    if not history:
-        render_empty_state(
-            "No optimization activity yet",
-            "Create your first prompt analysis or optimization run from the New Optimization module.",
+            "No runs yet. Click New Optimization to start",
+            "Your latest optimization runs will appear here once the backend is running and you submit a prompt.",
             icon_name="wand-sparkles",
         )
         return
 
     with st.container(border=True):
-        header_cols = st.columns([3.2, 1.1, 1.4, 1.1, 1.4, 1.2])
-        header_cols[0].markdown("**Prompt**")
-        header_cols[1].markdown("**Target LLM**")
-        header_cols[2].markdown("**Quality Score**")
+        header_cols = st.columns([1.4, 3.3, 1.2, 1.1, 1.1])
+        header_cols[0].markdown("**Time**")
+        header_cols[1].markdown("**Prompt Preview**")
+        header_cols[2].markdown("**Target LLM**")
         header_cols[3].markdown("**Status**")
-        header_cols[4].markdown("**Date / Time**")
-        header_cols[5].markdown("**Action**")
+        header_cols[4].markdown("**Action**")
         st.divider()
 
-        for idx, rec in enumerate(history[:8]):
+        for idx, rec in enumerate(history[:5]):
             prompt_id = rec.get("id")
             raw_text = (rec.get("prompt_text") or "").strip().replace("\n", " ")
-            short_prompt = (raw_text[:72] + "...") if len(raw_text) > 72 else (raw_text or "(Empty prompt)")
+            prompt_preview = (raw_text[:60] + "...") if len(raw_text) > 60 else (raw_text or "(Empty prompt)")
 
             opts = rec.get("optimizations", [])
             resps = rec.get("responses", [])
-
-            if resps:
-                target_llm = api_client.friendly_llm_name(resps[-1].get("model_name", ""))
-            else:
-                target_llm = "Unspecified"
-
-            base_score = rec.get("overall_score")
-            if opts:
-                opt_score = opts[-1].get("optimized_score")
-                score_str = f"{float(base_score):.1f} -> {float(opt_score):.1f}" if (base_score is not None and opt_score is not None) else "Available"
-                status_label = "Evaluated" if resps else "Optimized"
-                badge_cls = "po-pill-ok" if resps else "po-pill-accent"
-            else:
-                score_str = f"{float(base_score):.1f} / 100" if base_score is not None else "N/A"
-                status_label = "Analyzed"
-                badge_cls = "po-pill-warn"
-
+            target_llm = api_client.friendly_llm_name(resps[-1].get("model_name", "")) if resps else "Unspecified"
+            status_label = "Evaluated" if resps else ("Optimized" if opts else "Analyzed")
+            badge_cls = "po-pill-ok" if resps else ("po-pill-accent" if opts else "po-pill-warn")
             dt_str = _format_timestamp(rec.get("created_at"))
 
-            row_cols = st.columns([3.2, 1.1, 1.4, 1.1, 1.4, 1.2])
-            row_cols[0].markdown(f"`#{prompt_id}` {escape(short_prompt)}")
-            row_cols[1].markdown(escape(target_llm))
-            row_cols[2].markdown(f"`{score_str}`")
+            row_cols = st.columns([1.4, 3.3, 1.2, 1.1, 1.1])
+            row_cols[0].caption(dt_str)
+            row_cols[1].markdown(escape(prompt_preview))
+            row_cols[2].markdown(escape(target_llm))
             row_cols[3].markdown(f'<span class="po-pill {badge_cls}">{status_label}</span>', unsafe_allow_html=True)
-            row_cols[4].caption(dt_str)
-
-            with row_cols[5]:
+            with row_cols[4]:
                 if opts:
                     if st.button("View Run", key=f"dash_view_run_{prompt_id}_{idx}", use_container_width=True):
                         st.session_state["selected_run_id"] = prompt_id
@@ -242,6 +177,15 @@ def render_dashboard() -> None:
                         st.session_state["selected_history_id"] = prompt_id
                         st.session_state["active_view"] = "History"
                         st.rerun()
+
+
+def render_coming_soon() -> None:
+    view_name = st.session_state.get("active_view", "Page")
+    render_empty_state(
+        f"{view_name} — Coming soon",
+        "This module is not implemented yet.",
+        icon_name="sparkles",
+    )
 
 
 BASE_DIR = Path(__file__).parent
@@ -256,4 +200,4 @@ VIEW_DISPATCH = {
     "Settings": lambda: runpy.run_path(str(BASE_DIR / "pages" / "Settings.py"), run_name="__main__"),
 }
 
-VIEW_DISPATCH.get(st.session_state.get("active_view", "Dashboard"), render_dashboard)()
+VIEW_DISPATCH.get(st.session_state.get("active_view", "Dashboard"), render_coming_soon)()

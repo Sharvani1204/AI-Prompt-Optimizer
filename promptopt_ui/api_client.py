@@ -119,6 +119,22 @@ def check_health() -> Dict[str, Any]:
     return _request("GET", "/health")
 
 
+@st.cache_data(ttl=5, show_spinner=False)
+def is_backend_online(base_url: str) -> bool:
+    """Check GET /api/health (with /health fallback), cached for 5 seconds."""
+    if USE_MOCKS:
+        return True
+    url_base = base_url.rstrip("/")
+    for path in ("/api/health", "/health"):
+        try:
+            resp = get_http_session().get(f"{url_base}{path}", timeout=2)
+            if resp.status_code == 200:
+                return True
+        except requests.exceptions.RequestException:
+            return False
+    return False
+
+
 def analyze_prompt(prompt: str) -> Dict[str, Any]:
     """POST /analyze -> metrics (0-1), overall_score (0-100), grade, weaknesses."""
     if USE_MOCKS:
