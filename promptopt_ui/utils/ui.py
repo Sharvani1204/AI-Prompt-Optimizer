@@ -70,6 +70,8 @@ LUCIDE_PATHS = {
     ),
     "activity": '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
     "bar-chart-3": '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+    "chart-no-axes-combined": '<path d="M12 16v5"/><path d="M16 14v7"/><path d="M20 10v11"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18v3"/><path d="M8 14v7"/>',
+    "wallet": '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
     "database": '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/>',
     "server": '<rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>',
     "check-circle-2": '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
@@ -155,6 +157,7 @@ def _build_css() -> str:
 
 html, body, [class*="css"] {{
     font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 15px;
     color: {PALETTE["text_primary"]};
 }}
 
@@ -163,9 +166,14 @@ html, body, [class*="css"] {{
 }}
 
 .block-container {{
-    padding-top: 1.5rem !important;
+    padding-top: 3.25rem !important;
     padding-bottom: 2.25rem !important;
     max-width: 1280px;
+}}
+
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {{
+    font-size: 13px !important;
+    color: {PALETTE["text_secondary"]} !important;
 }}
 
 #MainMenu, footer {{
@@ -209,14 +217,29 @@ section[data-testid="stSidebar"] button {{
     background-color: transparent !important;
     border: 1px solid transparent !important;
     color: #E6EEF8 !important;
+    width: 100% !important;
     text-align: left !important;
     justify-content: flex-start !important;
     border-radius: 8px !important;
     padding: 0.55rem 0.85rem !important;
-    font-size: 13.5px !important;
+    font-size: 15px !important;
     font-weight: 500 !important;
-    min-height: 40px !important;
+    min-height: 42px !important;
     transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}}
+
+section[data-testid="stSidebar"] button > div {{
+    display: flex !important;
+    justify-content: flex-start !important;
+    align-items: center !important;
+    text-align: left !important;
+    width: 100% !important;
+}}
+
+section[data-testid="stSidebar"] button p {{
+    font-size: 15px !important;
+    text-align: left !important;
+    margin: 0 !important;
 }}
 
 section[data-testid="stSidebar"] button:hover {{
@@ -429,7 +452,7 @@ textarea:focus, input:focus {{
 }}
 
 .po-card-title {{
-    font-size: 11.5px;
+    font-size: 13px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -444,7 +467,7 @@ textarea:focus, input:focus {{
     border: 1px solid {PALETTE["border"]};
     border-radius: 10px;
     padding: 16px 18px;
-    min-height: 114px;
+    min-height: 132px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -459,23 +482,45 @@ textarea:focus, input:focus {{
 }}
 
 .po-stat-label {{
-    font-size: 12.5px;
+    font-size: 13.5px;
     font-weight: 600;
     color: {PALETTE["text_secondary"]};
 }}
 
 .po-stat-value {{
-    font-size: 26px;
+    font-size: 24px;
     font-weight: 700;
     color: {PALETTE["navy"]};
     letter-spacing: -0.02em;
     margin: 8px 0 4px 0;
-    line-height: 1.15;
+    line-height: 1.2;
 }}
 
 .po-stat-sub {{
-    font-size: 12px;
+    font-size: 13px;
     color: {PALETTE["text_secondary"]};
+}}
+
+.sb-status-pill {{
+    margin-top: 18px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background-color: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #E6EEF8;
+}}
+
+.sb-dot {{
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
 }}
 
 /* Stepper */
@@ -772,11 +817,16 @@ def render_sidebar() -> None:
                 st.session_state["active_view"] = view_key
                 st.rerun()
 
+        import api_client
+
+        online = api_client.is_backend_online(api_client.get_base_url())
+        dot_color = PALETTE["success"] if online else PALETTE["error"]
+        status_text = "Backend: online" if online else "Backend: offline"
         st.markdown(
-            """
-            <div class="sb-footer-note">
-                <strong>Optimization Engine</strong><br>
-                Bayesian Search + Gradient-Inspired Refinement
+            f"""
+            <div class="sb-status-pill">
+                <span class="sb-dot" style="background-color: {dot_color};"></span>
+                <span>{status_text}</span>
             </div>
             """,
             unsafe_allow_html=True,
