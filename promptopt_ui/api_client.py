@@ -310,3 +310,14 @@ def check_db_status() -> Dict[str, Any]:
     except Exception as exc:
         result["error"] = str(exc)
     return result
+
+
+def delete_history_records(prompt_ids: List[int]) -> int:
+    """DELETE /history/{prompt_id} -> permanently remove selected records."""
+    deleted = 0
+    for pid in prompt_ids:
+        _request("DELETE", f"/history/{int(pid)}")
+        deleted += 1
+    if hasattr(get_history, "clear"):
+        get_history.clear()
+    return deleted

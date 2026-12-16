@@ -159,30 +159,6 @@ if not runs:
     )
     st.stop()
 
-# Optimization Run List Table
-st.subheader("Optimization Run List")
-table_rows = []
-for r in runs:
-    orig_tok = _est_tokens(r["original_prompt"])
-    opt_tok = _est_tokens(r["optimized_prompt"])
-    status = "Improved" if r["improved"] else "No Improvement"
-    title_preview = r["prompt_name"] or (r["original_prompt"][:52] + ("..." if len(r["original_prompt"]) > 52 else ""))
-    table_rows.append(
-        {
-            "Prompt ID": f"#{r['prompt_id']}" if r["prompt_id"] is not None else "Session",
-            "Prompt": title_preview,
-            "Status": status,
-            "Target LLM": r["target_llm"],
-            "Quality Score": f"{r['original_score']:.1f} -> {r['optimized_score']:.1f}",
-            "Prompt Est. Tokens": f"{orig_tok} -> {opt_tok}",
-            "Method": f"Bayesian + Refinement ({r['prompting_technique']})",
-            "Created": str(r["created_at"] or "")[:16].replace("T", " "),
-        }
-    )
-
-df = pd.DataFrame(table_rows)
-st.dataframe(df, use_container_width=True, hide_index=True)
-
 # View Details Selector
 run_labels = [
     f"{'#' + str(r['prompt_id']) if r['prompt_id'] is not None else 'Session'} · "
@@ -347,19 +323,6 @@ with p_col2:
     with st.container(border=True):
         st.markdown(f"**Optimized Prompt** (`Score: {opt_s:.1f}`)")
         st.code(sel_run["optimized_prompt"], language="text")
-
-diff_lines = list(
-    difflib.unified_diff(
-        sel_run["original_prompt"].splitlines(),
-        sel_run["optimized_prompt"].splitlines(),
-        fromfile="original",
-        tofile="optimized",
-        lineterm="",
-    )
-)
-if diff_lines:
-    with st.expander("Textual Refinement Diff", expanded=False):
-        st.code("\n".join(diff_lines), language="diff")
 
 # Actions to continue workflow
 act1, act2, _ = st.columns([1.4, 1.4, 2.0])

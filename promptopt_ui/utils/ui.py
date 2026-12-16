@@ -85,9 +85,9 @@ NAV_ITEMS = [
     ("New Optimization", "New Optimization", "wand-sparkles", "nav_new_opt"),
     ("Optimization Runs", "Optimization Runs", "workflow", "nav_opt_runs"),
     ("LLM Comparison", "LLM Comparison", "git-compare-arrows", "nav_compare"),
-    ("Prompt Templates", "Prompt Templates", "library", "nav_templates"),
-    ("History", "History", "history", "nav_history"),
     ("API Console", "API Console", "terminal-square", "nav_api_console"),
+    ("History", "History", "history", "nav_history"),
+    ("Prompt Templates", "Prompt Templates", "library", "nav_templates"),
     ("Settings", "Settings", "settings", "nav_settings"),
 ]
 
@@ -668,6 +668,27 @@ textarea:focus, input:focus {{
 @media (max-width: 768px) {{
     .po-stepper {{ flex-direction: column; }}
     .po-header {{ flex-direction: column; }}
+}}
+/* Hide top Deploy bar & sidebar collapse button, keep sidebar & dashboard static */
+header[data-testid="stHeader"],
+.stAppDeployButton,
+[data-testid="stToolbar"],
+[data-testid="stSidebarCollapseButton"],
+[data-testid="collapsedControl"],
+button[kind="headerNoPadding"] {{
+    display: none !important;
+}}
+.block-container {{
+    padding-top: 1.25rem !important;
+}}
+/* Clickable selectbox anywhere, no text cursor */
+div[data-baseweb="select"] {{
+    cursor: pointer !important;
+}}
+div[data-testid="stSelectbox"] input {{
+    caret-color: transparent !important;
+    user-select: none !important;
+    cursor: pointer !important;
 }}
 </style>
 """

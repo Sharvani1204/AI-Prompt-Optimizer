@@ -382,3 +382,17 @@ def history_endpoint(limit: int = 50):
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("api:app", host="127.0.0.1", port=8000, reload=True)
+
+
+@app.delete("/history/{prompt_id}")
+def delete_history_record(prompt_id: int):
+    session = db.SessionLocal()
+    try:
+        rec = session.query(db.PromptRecord).filter(db.PromptRecord.id == prompt_id).first()
+        if not rec:
+            raise HTTPException(status_code=404, detail=f"Prompt {prompt_id} not found")
+        session.delete(rec)
+        session.commit()
+        return {"deleted": True, "prompt_id": prompt_id}
+    finally:
+        session.close()

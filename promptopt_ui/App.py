@@ -72,7 +72,7 @@ def _compute_stats(history: List[Dict[str, Any]], backend_error: Optional[str]) 
 
     if latest_scores:
         avg_s = sum(latest_scores) / len(latest_scores)
-        avg_val = f"{avg_s:.1f} / 100"
+        avg_val = f"{avg_s:.1f}%"
         if lifts:
             avg_lift = sum(lifts) / len(lifts)
             avg_sub = f"Avg optimization lift: {avg_lift:+.1f} pts"
@@ -160,12 +160,12 @@ def render_dashboard() -> None:
     with qa4:
         with st.container(border=True):
             st.markdown(
-                f"{lucide_icon('terminal-square', 18, PALETTE['navy'])} **Open API Console**",
+                f"{lucide_icon('book-open', 18, PALETTE['navy'])} **Prompt Templates**",
                 unsafe_allow_html=True,
             )
-            st.caption("Test FastAPI endpoints and inspect JSON payloads.")
-            if st.button("Open API Console", key="qa_api", use_container_width=True):
-                st.session_state["active_view"] = "API Console"
+            st.caption("Browse curated starter prompts for coding, analysis, and writing.")
+            if st.button("Prompt Templates", key="qa_templates", use_container_width=True):
+                st.session_state["active_view"] = "Prompt Templates"
                 st.rerun()
 
     st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
@@ -218,7 +218,7 @@ def render_dashboard() -> None:
                 status_label = "Evaluated" if resps else "Optimized"
                 badge_cls = "po-pill-ok" if resps else "po-pill-accent"
             else:
-                score_str = f"{float(base_score):.1f} / 100" if base_score is not None else "N/A"
+                score_str = f"{float(base_score):.1f}%" if base_score is not None else "N/A"
                 status_label = "Analyzed"
                 badge_cls = "po-pill-warn"
 

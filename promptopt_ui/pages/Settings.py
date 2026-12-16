@@ -54,10 +54,11 @@ with st.container(border=True):
     s["quality_threshold"] = float(
         c3.slider(
             "Default Quality Threshold",
-            min_value=40,
-            max_value=95,
-            value=int(s.get("quality_threshold", 85)),
-            help="Target score threshold passed to POST /optimize.",
+            min_value=70,
+            max_value=100,
+            value=max(70, int(s.get("quality_threshold", 70))),
+            format="%d%%",
+            help="Minimum 70%. Target score threshold passed to POST /optimize.",
         )
     )
     s["max_iterations"] = int(
@@ -188,3 +189,12 @@ with st.container(border=True):
         else:
             st.markdown('<span class="po-pill po-pill-warn">Unavailable</span>', unsafe_allow_html=True)
             st.caption(db_info.get("error") or "Database not reachable.")
+
+
+st.divider()
+with st.container(border=True):
+    st.markdown('<div class="po-card-title">Deployment & Environment</div>', unsafe_allow_html=True)
+    d1, d2 = st.columns(2)
+    d1.metric("Backend API", "FastAPI (127.0.0.1:8000)")
+    d2.metric("Frontend UI", "Streamlit (localhost:8501)")
+    st.caption("Run `uvicorn api:app --port 8000` and `streamlit run promptopt_ui/App.py --server.port 8501` for local deployment.")

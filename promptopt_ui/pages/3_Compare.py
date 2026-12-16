@@ -213,10 +213,10 @@ if run_clicked:
 prompt_scores = st.session_state.get("cmp_prompt_scores")
 if prompt_scores:
     ps1, ps2, ps3 = st.columns(3)
-    ps1.metric("Original Prompt Quality", f"{prompt_scores['original']:.1f} / 100", prompt_scores.get("orig_grade", ""))
+    ps1.metric("Original Prompt Quality", f"{prompt_scores['original']:.1f}%", prompt_scores.get("orig_grade", ""))
     ps2.metric(
         "Optimized Prompt Quality",
-        f"{prompt_scores['optimized']:.1f} / 100",
+        f"{prompt_scores['optimized']:.1f}%",
         delta=f"{prompt_scores['optimized'] - prompt_scores['original']:+.1f}",
     )
     ps3.metric("Optimized Prompt Grade", prompt_scores.get("opt_grade", "N/A"))
@@ -246,7 +246,7 @@ for llm in api_client.LLM_OPTIONS:
                     if prompt_scores
                     else "Not scored"
                 ),
-                "Response Quality Score": f"{r['overall_score']} / 100" if r.get("overall_score") is not None else "Unavailable",
+                "Response Quality Score": f"{r['overall_score']}%" if r.get("overall_score") is not None else "Unavailable",
                 "Score Improvement": f"{float(r['improvement']):+.2f}" if r.get("improvement") is not None else "Unavailable",
                 "Better Response": str(r.get("better_response", "Unavailable")).title(),
                 "Latency (Orig / Opt)": lat_str,
@@ -364,24 +364,3 @@ for tab, r in zip(tabs, comp_results):
                 key=f"cmp_opt_resp_{r['llm']}",
                 label_visibility="collapsed",
             )
-
-# 5. User Feedback (Persisted via POST /feedback)
-st.divider()
-st.subheader("Submit Evaluation Feedback")
-with st.container(border=True):
-    fb_c1, fb_c2 = st.columns([1.0, 2.5])
-    with fb_c1:
-        rating_idx = st.feedback("stars")
-    with fb_c2:
-        fb_comment = st.text_input("Comments", placeholder="Notes on response structure, accuracy, or quality...")
-    if st.button("Submit Feedback", type="primary"):
-        stars = (rating_idx + 1) if rating_idx is not None else 5
-        try:
-            fb_res = api_client.submit_feedback(
-                rating=stars,
-                comments=fb_comment,
-                prompt_id=active_prompt_id,
-            )
-            st.success(f"Feedback #{fb_res.get('id')} recorded in SQLite.")
-        except api_client.APIClientError as err:
-            st.error(str(err))

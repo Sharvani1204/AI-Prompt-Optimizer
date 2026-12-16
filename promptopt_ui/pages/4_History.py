@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Any, Dict, List, Optional
 import pandas as pd
 import streamlit as st
-from utils.ui import init_session_state, render_empty_state, render_header, render_stepper
+from utils.ui import init_session_state, render_empty_state, render_header
 from components import METRIC_LABELS, render_metric_bar, render_weaknesses_list
 import api_client
 
@@ -13,7 +13,6 @@ render_header(
     "Search and filter stored prompt analyses, optimization runs, LLM evaluations, and user feedback.",
     icon_name="history",
 )
-render_stepper(active_stage=3)
 
 
 def _parse_date(iso_str: Optional[str]) -> Optional[date]:
@@ -111,7 +110,7 @@ all_ratings = [float(f["rating"]) for r in filtered for f in r.get("feedbacks", 
 m1, m2, m3, m4 = st.columns(4)
 m1.metric("Records Shown", str(total_filtered))
 m2.metric("Optimized Runs", str(opt_count))
-m3.metric("Average Score Lift", f"{sum(lifts) / len(lifts):+.1f}" if lifts else "N/A")
+m3.metric("Average Score Lift", f"{sum(lifts) / len(lifts):+.1f}%" if lifts else "N/A")
 m4.metric("Average User Rating", f"{sum(all_ratings) / len(all_ratings):.1f} / 5" if all_ratings else "N/A")
 
 if not filtered:
@@ -130,9 +129,9 @@ for r in filtered:
     opt_txt = str(opts[-1].get("optimized_text", "")).replace("\n", " ").strip() if opts else "—"
     base_score = float(r.get("overall_score", 0.0))
     if opts and opts[-1].get("optimized_score") is not None:
-        score_txt = f"{base_score:.1f} -> {float(opts[-1]['optimized_score']):.1f}"
+        score_txt = f"{base_score:.1f}% -> {float(opts[-1]['optimized_score']):.1f}%"
     else:
-        score_txt = f"{base_score:.1f}"
+        score_txt = f"{base_score:.1f}%"
 
     table_data.append(
         {
@@ -152,8 +151,20 @@ event = st.dataframe(
     use_container_width=True,
     hide_index=True,
     on_select="rerun",
-    selection_mode="single-row",
+    selection_mode="multi-row",
 )
+selected_indices = event.selection.rows if event and hasattr(event, "selection") else []
+
+del_c1, del_c2 = st.columns([3.5, 1.0])
+with del_c2:
+    if st.button("Delete Selected", disabled=not selected_indices, use_container_width=True):
+        ids_to_delete = [int(filtered[i]["id"]) for i in selected_indices if filtered[i].get("id") is not None]
+        try:
+            count = api_client.delete_history_records(ids_to_delete)
+            st.toast(f"Deleted {count} record(s) from database.")
+            st.rerun()
+        except api_client.APIClientError as err:
+            st.error(str(err))
 
 # Determine selected record (table row selection OR Dashboard deep-link OR dropdown)
 record_labels = [
@@ -255,6 +266,3 @@ if resps:
                 f"**Model:** `{resp.get('model_name')}` | **Overall:** `{resp.get('overall_score')}` | "
                 f"**Improvement:** `{resp.get('improvement')}` | **Better:** `{resp.get('better_response')}`"
             )
-
-with st.expander("Raw Database Record (JSON)", expanded=False):
-    st.json(sel_rec)

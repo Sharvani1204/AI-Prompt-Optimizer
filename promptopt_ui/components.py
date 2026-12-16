@@ -67,13 +67,13 @@ def render_verdict_banner(score: float, threshold: float, grade: str = "") -> No
     if score >= threshold:
         cls = "po-verdict po-verdict-ok"
         msg = (
-            f"Quality threshold met: Score {score:.1f}/100{grade_str} meets or exceeds "
+            f"Quality threshold met: Score {score:.1f}%{grade_str} meets or exceeds "
             f"target threshold ({threshold:.0f})."
         )
     else:
         cls = "po-verdict po-verdict-warn"
         msg = (
-            f"Below target threshold: Score {score:.1f}/100{grade_str} is below "
+            f"Below target threshold: Score {score:.1f}%{grade_str} is below "
             f"{threshold:.0f}. Bayesian Search and Gradient-Inspired Refinement recommended."
         )
     st.markdown(f'<div class="{cls}">{msg}</div>', unsafe_allow_html=True)

@@ -61,13 +61,13 @@ with st.container(border=True):
             "Data Analysis",
             "Creative Writing",
         ]
-        cur_cat = st.session_state.get("task_category", "General")
-        if cur_cat not in categories:
-            cur_cat = "General"
-        st.session_state["task_category"] = st.selectbox(
+        if st.session_state.get("task_category") not in categories:
+            st.session_state["task_category"] = "General"
+        st.selectbox(
             "Task Category",
             options=categories,
-            index=categories.index(cur_cat),
+            key="task_category",
+            accept_new_options=False,
         )
 
     prompt_val = st.text_area(
@@ -91,37 +91,6 @@ with st.container(border=True):
         f"</div>",
         unsafe_allow_html=True,
     )
-
-    with st.expander("Few-Shot Examples & Optimization Settings", expanded=bool(st.session_state.get("examples", "").strip())):
-        st.session_state["examples"] = st.text_area(
-            "Few-Shot Examples (Optional)",
-            value=st.session_state.get("examples", ""),
-            height=95,
-            placeholder="Input: ...\nOutput: ...",
-        )
-        st.session_state["include_examples"] = st.checkbox(
-            "Append few-shot examples to the prompt during analysis and optimization",
-            value=bool(st.session_state.get("include_examples", True)),
-        )
-        set1, set2 = st.columns(2)
-        st.session_state["quality_threshold"] = float(
-            set1.slider(
-                "Quality Threshold (Early Stop Target)",
-                min_value=40,
-                max_value=95,
-                value=int(st.session_state.get("quality_threshold", 85)),
-                help="Passed to POST /optimize as quality_threshold.",
-            )
-        )
-        st.session_state["max_iterations"] = int(
-            set2.number_input(
-                "Max Optimization Iterations",
-                min_value=2,
-                max_value=20,
-                value=int(st.session_state.get("max_iterations", 10)),
-                help="Passed to POST /optimize as max_iterations.",
-            )
-        )
 
     b1, b2, b3, b4 = st.columns([1.2, 1.4, 0.9, 1.1])
     analyze_clicked = b1.button("Analyze", use_container_width=True)
@@ -173,7 +142,7 @@ if analyze_clicked:
                 st.session_state["prompt"] = effective_prompt if st.session_state.get("include_examples") and st.session_state.get("examples", "").strip() else st.session_state["prompt"]
                 st.success(
                     f"Analysis complete (Prompt #{analysis_res.get('prompt_id')}). "
-                    f"Overall Score: {float(analysis_res.get('overall_score', 0.0)):.1f}/100 ({analysis_res.get('grade', 'N/A')})."
+                    f"Overall Score: {float(analysis_res.get('overall_score', 0.0)):.1f}% ({analysis_res.get('grade', 'N/A')})."
                 )
             except api_client.APIClientError as err:
                 st.error(str(err))
@@ -236,7 +205,7 @@ if analysis:
         threshold = float(st.session_state.get("quality_threshold", 85.0))
 
         s_col1, s_col2, s_col3 = st.columns([1, 1, 2])
-        s_col1.metric("Overall Score", f"{overall_score:.1f} / 100")
+        s_col1.metric("Overall Score", f"{overall_score:.1f}%")
         s_col2.metric("Quality Grade", grade or "N/A")
         s_col3.metric("Stored Prompt ID", f"#{analysis.get('prompt_id', 'N/A')}")
 
