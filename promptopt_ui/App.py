@@ -5,8 +5,10 @@ from typing import Any, Dict, List, Optional, Tuple
 import streamlit as st
 from utils.ui import (
     PALETTE,
+    PROMPTOPT_LOGO_DATA_URI,
     inject_ui,
     lucide_icon,
+    promptopt_logo,
     render_empty_state,
     render_stat_card,
 )
@@ -14,7 +16,7 @@ import api_client
 
 st.set_page_config(
     page_title="PromptOpt Workbench",
-    page_icon="✦",
+    page_icon=PROMPTOPT_LOGO_DATA_URI,
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -114,7 +116,7 @@ def render_dashboard() -> None:
     stats = _compute_stats(history, backend_error)
     c1, c2, c3, c4 = st.columns(4, gap="medium")
     with c1:
-        render_stat_card("Total Optimization Runs", stats["runs"][0], stats["runs"][1], "workflow")
+        render_stat_card("Total Optimization Runs", stats["runs"][0], stats["runs"][1], "activity")
     with c2:
         render_stat_card("Average Prompt Quality Score", stats["avg_score"][0], stats["avg_score"][1], "bar-chart-3")
     with c3:
@@ -244,6 +246,213 @@ def render_dashboard() -> None:
                         st.rerun()
 
 
+def render_auth_page() -> None:
+    st.markdown(
+        """
+        <style>
+        .block-container {
+            padding-top: 2.5rem !important;
+            padding-bottom: 1.5rem !important;
+            max-width: 460px !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+    if st.button("← Back to Workbench", key="auth_back_btn"):
+        st.session_state["active_view"] = "Dashboard"
+        st.rerun()
+    brand_logo = promptopt_logo(56)
+    st.markdown(
+        f"""
+        <div style="text-align:center; margin-bottom:14px;">
+            <div style="display:inline-flex; align-items:center; justify-content:center; margin-bottom:8px;">
+                {brand_logo}
+            </div>
+            <h1 style="font-size:24px; font-weight:700; color:#0F2744; margin:0 0 4px 0; text-align:center; width:100%;">PromptOpt Workbench</h1>
+            <p style="font-size:13.5px; color:{PALETTE['text_secondary']}; margin:0;">
+                Sign in or create an account to analyze, optimize, and compare LLM prompts.
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    with st.container(border=True):
+        tab_signin, tab_signup = st.tabs(["Sign In", "Create Account"])
+
+        with tab_signin:
+            with st.form("auth_signin_form", clear_on_submit=False, border=False):
+                login_email = st.text_input("Email", placeholder="you@example.com", key="auth_login_email")
+                login_pw = st.text_input("Password", type="password", placeholder="Enter your password", key="auth_login_pw")
+                signin_submitted = st.form_submit_button("Sign In", type="primary", use_container_width=True)
+            if signin_submitted:
+                if not login_email.strip() or not login_pw:
+                    st.error("Please enter both email and password.")
+                else:
+                    try:
+                        res = api_client.login_user(login_email.strip(), login_pw)
+                        st.session_state["authenticated"] = True
+                        st.session_state["user"] = res.get("user")
+                        st.session_state["auth_token"] = res.get("token")
+                        st.session_state["active_view"] = "Dashboard"
+                        st.rerun()
+                    except api_client.APIClientError as err:
+                        st.error(str(err))
+
+        with tab_signup:
+            with st.form("auth_signup_form", clear_on_submit=False, border=False):
+                reg_name = st.text_input("Full Name", placeholder="Alex Rivera", key="auth_reg_name")
+                reg_email = st.text_input("Email", placeholder="you@example.com", key="auth_reg_email")
+                reg_pw = st.text_input("Password", type="password", placeholder="Minimum 6 characters", key="auth_reg_pw")
+                reg_pw2 = st.text_input("Confirm Password", type="password", placeholder="Re-enter password", key="auth_reg_pw2")
+                signup_submitted = st.form_submit_button("Create Account", type="primary", use_container_width=True)
+            if signup_submitted:
+                if not reg_name.strip() or not reg_email.strip() or not reg_pw:
+                    st.error("All fields are required.")
+                elif len(reg_pw) < 6:
+                    st.error("Password must be at least 6 characters long.")
+                elif reg_pw != reg_pw2:
+                    st.error("Passwords do not match.")
+                else:
+                    try:
+                        api_client.register_user(reg_name.strip(), reg_email.strip(), reg_pw)
+                        login_res = api_client.login_user(reg_email.strip(), reg_pw)
+                        st.session_state["authenticated"] = True
+                        st.session_state["user"] = login_res.get("user")
+                        st.session_state["auth_token"] = login_res.get("token")
+                        st.session_state["active_view"] = "Dashboard"
+                        st.success("Account created! Signing you in...")
+                        st.rerun()
+                    except api_client.APIClientError as err:
+                        st.error(str(err))
+
+
+def render_profile() -> None:
+    from datetime import datetime
+    from utils.ui import render_header
+
+    render_header("Profile", "Manage your account details and password.", icon_name="user")
+    if not st.session_state.get("authenticated"):
+        render_empty_state(
+            "You're browsing as a guest",
+            "Sign in or create an account to view your profile and manage account settings.",
+            icon_name="user",
+        )
+        g1, g2, g3, g4 = st.columns([1.0, 1.2, 1.2, 1.0])
+        with g2:
+            if st.button("Sign In", key="guest_prof_signin", type="primary", use_container_width=True):
+                st.session_state["auth_tab"] = "signin"
+                st.session_state["active_view"] = "Auth"
+                st.rerun()
+        with g3:
+            if st.button("Create Account", key="guest_prof_signup", use_container_width=True):
+                st.session_state["auth_tab"] = "signup"
+                st.session_state["active_view"] = "Auth"
+                st.rerun()
+        return
+
+    user = st.session_state.get("user") or {}
+    token = st.session_state.get("auth_token") or ""
+
+    # Refresh profile from /auth/me if created_at is missing
+    if token and not user.get("created_at"):
+        try:
+            fresh = api_client.get_current_user(token)
+            if isinstance(fresh, dict):
+                user = fresh
+                st.session_state["user"] = fresh
+        except api_client.APIClientError:
+            pass
+
+    full_name = str(user.get("full_name") or "User")
+    email = str(user.get("email") or "")
+    parts = [p[0].upper() for p in full_name.split() if p]
+    initials = "".join(parts[:2]) or "U"
+
+    created_raw = user.get("created_at")
+    member_since = "Recently"
+    if created_raw:
+        try:
+            dt = datetime.fromisoformat(str(created_raw).replace("Z", ""))
+            member_since = dt.strftime("%B %d, %Y")
+        except ValueError:
+            member_since = str(created_raw)[:10]
+
+    # 1. Profile Header Card
+    with st.container(border=True):
+        st.markdown(
+            f"""
+            <div style="display:flex; align-items:center; gap:16px; padding:4px 2px;">
+                <div style="width:54px; height:54px; border-radius:50%; background-color:#0F2744; color:#FFFFFF;
+                            display:flex; align-items:center; justify-content:center; font-size:19px; font-weight:700; flex-shrink:0;">
+                    {escape(initials)}
+                </div>
+                <div>
+                    <div style="font-size:18px; font-weight:700; color:#0F2744;">{escape(full_name)}</div>
+                    <div style="font-size:13.5px; color:{PALETTE['text_secondary']};">{escape(email)}</div>
+                    <div style="font-size:12.5px; color:{PALETTE['accent_blue']}; margin-top:2px;">Member since {escape(member_since)}</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    c1, c2 = st.columns(2, gap="large")
+
+    # 2. Account Details Form
+    with c1:
+        with st.container(border=True):
+            st.markdown('<div class="po-card-title">Account Details</div>', unsafe_allow_html=True)
+            with st.form("profile_details_form", clear_on_submit=False, border=False):
+                new_name = st.text_input("Full Name", value=full_name)
+                st.text_input("Email", value=email, disabled=True)
+                save_clicked = st.form_submit_button("Save Changes", type="primary", use_container_width=True)
+            if save_clicked:
+                if not new_name.strip():
+                    st.error("Full name cannot be empty.")
+                else:
+                    try:
+                        updated = api_client.update_profile(token, new_name.strip())
+                        st.session_state["user"] = updated
+                        st.success("Profile updated successfully.")
+                        st.rerun()
+                    except api_client.APIClientError as err:
+                        st.error(str(err))
+
+    # 3. Change Password Form
+    with c2:
+        with st.container(border=True):
+            st.markdown('<div class="po-card-title">Change Password</div>', unsafe_allow_html=True)
+            with st.form("profile_password_form", clear_on_submit=True, border=False):
+                cur_pw = st.text_input("Current Password", type="password", placeholder="Enter current password")
+                new_pw = st.text_input("New Password", type="password", placeholder="Minimum 6 characters")
+                conf_pw = st.text_input("Confirm New Password", type="password", placeholder="Re-enter new password")
+                pw_clicked = st.form_submit_button("Update Password", type="primary", use_container_width=True)
+            if pw_clicked:
+                if not cur_pw or not new_pw or not conf_pw:
+                    st.error("All password fields are required.")
+                elif len(new_pw) < 6:
+                    st.error("New password must be at least 6 characters long.")
+                elif new_pw != conf_pw:
+                    st.error("New passwords do not match.")
+                else:
+                    try:
+                        api_client.change_password(token, cur_pw, new_pw)
+                        st.success("Password updated successfully.")
+                    except api_client.APIClientError as err:
+                        st.error(str(err))
+
+
+def render_coming_soon() -> None:
+    view_name = st.session_state.get("active_view", "Page")
+    render_empty_state(
+        f"{view_name} — Coming soon",
+        "This module is not implemented yet.",
+        icon_name="sparkles",
+    )
+
+
 BASE_DIR = Path(__file__).parent
 VIEW_DISPATCH = {
     "Dashboard": render_dashboard,
@@ -254,6 +463,8 @@ VIEW_DISPATCH = {
     "History": lambda: runpy.run_path(str(BASE_DIR / "pages" / "4_History.py"), run_name="__main__"),
     "API Console": lambda: runpy.run_path(str(BASE_DIR / "pages" / "5_API_Console.py"), run_name="__main__"),
     "Settings": lambda: runpy.run_path(str(BASE_DIR / "pages" / "Settings.py"), run_name="__main__"),
+    "Profile": render_profile,
+    "Auth": render_auth_page,
 }
 
-VIEW_DISPATCH.get(st.session_state.get("active_view", "Dashboard"), render_dashboard)()
+VIEW_DISPATCH.get(st.session_state.get("active_view", "Dashboard"), render_coming_soon)()

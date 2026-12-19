@@ -10,6 +10,9 @@ Manages SQLite persistence via SQLAlchemy models for:
 
 import os
 import json
+import hmac
+import hashlib
+import secrets
 from datetime import datetime
 from typing import List, Dict, Any, Optional
 
@@ -158,6 +161,33 @@ class FeedbackRecord(Base):
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
 
+
+class UserRecord(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    full_name = Column(String(150), nullable=False)
+    email = Column(String(255), unique=True, nullable=False, index=True)
+    password_hash = Column(String(255), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "full_name": self.full_name,
+            "email": self.email,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
+class SessionRecord(Base):
+    __tablename__ = "sessions"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    token = Column(String(128), unique=True, nullable=False, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
 # Initialize tables
 def init_db():
     Base.metadata.create_all(bind=engine)
@@ -258,6 +288,107 @@ def get_history_records(limit: int = 50) -> List[Dict[str, Any]]:
             p_data["feedbacks"] = [f.to_dict() for f in p.feedbacks]
             history.append(p_data)
         return history
+
+
+# --- AUTHENTICATION HELPERS ---
+
+def hash_password(password: str, salt: Optional[str] = None) -> str:
+    """Hash a password using PBKDF2-HMAC-SHA256 with a random per-user salt."""
+    salt_val = salt or secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt_val.encode("utf-8"), 100_000).hex()
+    return f"{salt_val}${digest}"
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    """Verify a password against a stored salt$hash using constant-time comparison."""
+    try:
+        salt_val, _ = stored_hash.split("$", 1)
+    except ValueError:
+        return False
+    expected = hash_password(password, salt=salt_val)
+    return hmac.compare_digest(expected, stored_hash)
+
+
+def create_user(full_name: str, email: str, password: str) -> UserRecord:
+    init_db()
+    clean_email = email.strip().lower()
+    with SessionLocal() as db:
+        existing = db.query(UserRecord).filter(UserRecord.email == clean_email).first()
+        if existing is not None:
+            raise ValueError("An account with this email already exists.")
+        user = UserRecord(
+            full_name=full_name.strip(),
+            email=clean_email,
+            password_hash=hash_password(password),
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        return user
+
+
+def authenticate_user(email: str, password: str) -> Optional[UserRecord]:
+    init_db()
+    clean_email = email.strip().lower()
+    with SessionLocal() as db:
+        user = db.query(UserRecord).filter(UserRecord.email == clean_email).first()
+        if user is None or not verify_password(password, user.password_hash):
+            return None
+        return user
+
+
+def create_session(user_id: int) -> str:
+    init_db()
+    token = secrets.token_urlsafe(32)
+    with SessionLocal() as db:
+        sess = SessionRecord(user_id=user_id, token=token)
+        db.add(sess)
+        db.commit()
+    return token
+
+
+def get_user_by_token(token: str) -> Optional[UserRecord]:
+    if not token:
+        return None
+    init_db()
+    with SessionLocal() as db:
+        sess = db.query(SessionRecord).filter(SessionRecord.token == token).first()
+        if sess is None:
+            return None
+        return db.query(UserRecord).filter(UserRecord.id == sess.user_id).first()
+
+
+def delete_session(token: str) -> bool:
+    if not token:
+        return False
+    init_db()
+    with SessionLocal() as db:
+        deleted = db.query(SessionRecord).filter(SessionRecord.token == token).delete()
+        db.commit()
+        return deleted > 0
+
+
+def update_user_profile(user_id: int, full_name: str) -> Optional[UserRecord]:
+    init_db()
+    with SessionLocal() as db:
+        user = db.query(UserRecord).filter(UserRecord.id == user_id).first()
+        if user is None:
+            return None
+        user.full_name = full_name.strip()
+        db.commit()
+        db.refresh(user)
+        return user
+
+
+def change_user_password(user_id: int, current_password: str, new_password: str) -> bool:
+    init_db()
+    with SessionLocal() as db:
+        user = db.query(UserRecord).filter(UserRecord.id == user_id).first()
+        if user is None or not verify_password(current_password, user.password_hash):
+            return False
+        user.password_hash = hash_password(new_password)
+        db.commit()
+        return True
 
 if __name__ == "__main__":
     init_db()

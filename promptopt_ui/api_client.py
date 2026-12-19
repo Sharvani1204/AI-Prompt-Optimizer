@@ -69,13 +69,24 @@ def _request(method: str, endpoint: str, **kwargs: Any) -> Any:
         resp.raise_for_status()
         return resp.json()
     except requests.exceptions.ConnectionError as exc:
-        raise APIClientError(f"Cannot connect to FastAPI backend at {base_url}. Start api.py to enable live analysis and persistence.") from exc
+        raise APIClientError("Unable to connect to the server. Please try again.") from exc
     except requests.exceptions.Timeout as exc:
-        raise APIClientError(f"Request to {endpoint} timed out after {TIMEOUT}s.") from exc
+        raise APIClientError("The request timed out. Please try again.") from exc
     except requests.exceptions.HTTPError as exc:
-        detail = exc.response.text if exc.response is not None else str(exc)
-        status = exc.response.status_code if exc.response is not None else "HTTP"
-        raise APIClientError(f"API error ({status}) on {endpoint}: {detail}") from exc
+        message = "Something went wrong. Please try again in a moment."
+        if exc.response is not None:
+            try:
+                err_body = exc.response.json()
+                detail = err_body.get("detail") if isinstance(err_body, dict) else None
+                if isinstance(detail, str) and detail.strip():
+                    message = detail.strip()
+                elif isinstance(detail, list) and detail:
+                    first_msg = detail[0].get("msg") if isinstance(detail[0], dict) else None
+                    if isinstance(first_msg, str) and first_msg.strip():
+                        message = first_msg.strip()
+            except ValueError:
+                pass
+        raise APIClientError(message) from exc
 
 
 def raw_request(
@@ -293,6 +304,62 @@ def get_history(limit: int = 50) -> List[Dict[str, Any]]:
     if isinstance(data, list):
         return data
     return []
+
+
+def register_user(full_name: str, email: str, password: str) -> Dict[str, Any]:
+    """POST /auth/register -> create a new user account."""
+    if USE_MOCKS:
+        return {"id": 1, "full_name": full_name, "email": email}
+    return _request(
+        "POST",
+        "/auth/register",
+        json={"full_name": full_name, "email": email, "password": password},
+    )
+
+
+def login_user(email: str, password: str) -> Dict[str, Any]:
+    """POST /auth/login -> authenticate user and return {user, token}."""
+    if USE_MOCKS:
+        return {"user": {"id": 1, "full_name": "Demo User", "email": email}, "token": "mock-token"}
+    return _request("POST", "/auth/login", json={"email": email, "password": password})
+
+
+def logout_user(token: Optional[str]) -> Dict[str, Any]:
+    """POST /auth/logout -> invalidate session token."""
+    if USE_MOCKS or not token:
+        return {"status": "logged_out"}
+    return _request("POST", "/auth/logout", headers={"Authorization": f"Bearer {token}"})
+
+
+def get_current_user(token: str) -> Dict[str, Any]:
+    """GET /auth/me -> validate session token and return user profile."""
+    if USE_MOCKS:
+        return {"id": 1, "full_name": "Demo User", "email": "demo@promptopt.ai", "created_at": "2026-01-01T00:00:00"}
+    return _request("GET", "/auth/me", headers={"Authorization": f"Bearer {token}"})
+
+
+def update_profile(token: str, full_name: str) -> Dict[str, Any]:
+    """PATCH /auth/profile -> update authenticated user's full name."""
+    if USE_MOCKS:
+        return {"id": 1, "full_name": full_name, "email": "demo@promptopt.ai", "created_at": "2026-01-01T00:00:00"}
+    return _request(
+        "PATCH",
+        "/auth/profile",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"full_name": full_name},
+    )
+
+
+def change_password(token: str, current_password: str, new_password: str) -> Dict[str, Any]:
+    """POST /auth/change-password -> update authenticated user's password."""
+    if USE_MOCKS:
+        return {"status": "password_updated"}
+    return _request(
+        "POST",
+        "/auth/change-password",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"current_password": current_password, "new_password": new_password},
+    )
 
 
 def check_db_status() -> Dict[str, Any]:

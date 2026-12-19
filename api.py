@@ -11,11 +11,12 @@ Exposes the 6 standard endpoints defined in the Member 3 specification:
 """
 
 import os
+import re
 import sys
 import logging
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel, Field
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import FastAPI, HTTPException, Depends, Header
 from fastapi.middleware.cors import CORSMiddleware
 
 # Ensure workspace root and app/ directory are in path
@@ -127,6 +128,38 @@ class FeedbackResponse(BaseModel):
     rating: int
     comments: str
     status: str
+
+
+class RegisterRequest(BaseModel):
+    full_name: str = Field(..., min_length=1, description="User full name")
+    email: str = Field(..., min_length=3, description="User email address")
+    password: str = Field(..., min_length=6, description="Password (6+ characters)")
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(..., min_length=3, description="User email address")
+    password: str = Field(..., min_length=1, description="User password")
+
+
+class UserProfile(BaseModel):
+    id: int
+    full_name: str
+    email: str
+    created_at: Optional[str] = None
+
+
+class AuthResponse(BaseModel):
+    user: UserProfile
+    token: str
+
+
+class ProfileUpdateRequest(BaseModel):
+    full_name: str = Field(..., min_length=1, description="Updated full name")
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, description="Current password")
+    new_password: str = Field(..., min_length=6, description="New password (6+ characters)")
 
 # --- EVALUATOR CALLBACK INTEGRATION (Member 1 -> Member 2) ---
 
@@ -378,6 +411,104 @@ def history_endpoint(limit: int = 50):
     except Exception as e:
         logger.error(f"Error in /history: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to fetch history: {str(e)}")
+
+
+# --- AUTHENTICATION ROUTES ---
+
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _extract_bearer_token(authorization: Optional[str]) -> str:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Missing or invalid Authorization header.")
+    return authorization.split(" ", 1)[1].strip()
+
+
+@app.post("/auth/register", response_model=UserProfile, tags=["Authentication"])
+def register_endpoint(request: RegisterRequest):
+    """Register a new user account with PBKDF2-hashed password."""
+    full_name = request.full_name.strip()
+    email = request.email.strip().lower()
+    if not full_name:
+        raise HTTPException(status_code=400, detail="Full name is required.")
+    if not EMAIL_PATTERN.match(email):
+        raise HTTPException(status_code=400, detail="Please provide a valid email address.")
+    if len(request.password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters long.")
+    try:
+        user = db.create_user(full_name=full_name, email=email, password=request.password)
+        return UserProfile(**user.to_dict())
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as e:
+        logger.error(f"Error in /auth/register: {e}")
+        raise HTTPException(status_code=500, detail="Registration failed.")
+
+
+@app.post("/auth/login", response_model=AuthResponse, tags=["Authentication"])
+def login_endpoint(request: LoginRequest):
+    """Authenticate user credentials and issue a session token."""
+    user = db.authenticate_user(email=request.email, password=request.password)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    token = db.create_session(user.id)
+    return AuthResponse(user=UserProfile(**user.to_dict()), token=token)
+
+
+@app.post("/auth/logout", tags=["Authentication"])
+def logout_endpoint(authorization: Optional[str] = Header(default=None)):
+    """Invalidate the active session token."""
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization.split(" ", 1)[1].strip()
+        db.delete_session(token)
+    return {"status": "logged_out"}
+
+
+@app.get("/auth/me", response_model=UserProfile, tags=["Authentication"])
+def me_endpoint(authorization: Optional[str] = Header(default=None)):
+    """Return the authenticated user's profile for the active session token."""
+    token = _extract_bearer_token(authorization)
+    user = db.get_user_by_token(token)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Invalid or expired session token.")
+    return UserProfile(**user.to_dict())
+
+
+@app.patch("/auth/profile", response_model=UserProfile, tags=["Authentication"])
+def update_profile_endpoint(
+    request: ProfileUpdateRequest,
+    authorization: Optional[str] = Header(default=None),
+):
+    """Update the authenticated user's full name."""
+    token = _extract_bearer_token(authorization)
+    user = db.get_user_by_token(token)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Invalid or expired session token.")
+    clean_name = request.full_name.strip()
+    if not clean_name:
+        raise HTTPException(status_code=400, detail="Full name cannot be empty.")
+    updated = db.update_user_profile(user.id, clean_name)
+    if updated is None:
+        raise HTTPException(status_code=404, detail="User account not found.")
+    return UserProfile(**updated.to_dict())
+
+
+@app.post("/auth/change-password", tags=["Authentication"])
+def change_password_endpoint(
+    request: ChangePasswordRequest,
+    authorization: Optional[str] = Header(default=None),
+):
+    """Change the authenticated user's password after verifying the current password."""
+    token = _extract_bearer_token(authorization)
+    user = db.get_user_by_token(token)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Invalid or expired session token.")
+    if len(request.new_password) < 6:
+        raise HTTPException(status_code=400, detail="New password must be at least 6 characters long.")
+    ok = db.change_user_password(user.id, request.current_password, request.new_password)
+    if not ok:
+        raise HTTPException(status_code=400, detail="Current password is incorrect.")
+    return {"status": "password_updated"}
 
 if __name__ == "__main__":
     import uvicorn

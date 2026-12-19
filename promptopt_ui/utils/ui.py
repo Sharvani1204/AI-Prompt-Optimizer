@@ -1,4 +1,6 @@
+import base64
 import os
+from pathlib import Path
 from urllib.parse import quote
 from typing import Optional
 import streamlit as st
@@ -79,19 +81,44 @@ LUCIDE_PATHS = {
     "shield-check": '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
     "zap": '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
     "cpu": '<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/>',
+    "log-out": '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
+    "user": '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
 }
 
 # Exact ordered navigation specification: (view_key, label, lucide_icon_name, key_slug)
 NAV_ITEMS = [
     ("Dashboard", "Dashboard", "layout-dashboard", "nav_dashboard"),
     ("New Optimization", "New Optimization", "wand-sparkles", "nav_new_opt"),
-    ("Optimization Runs", "Optimization Runs", "workflow", "nav_opt_runs"),
+    ("Optimization Runs", "Optimization Runs", "activity", "nav_opt_runs"),
     ("LLM Comparison", "LLM Comparison", "git-compare-arrows", "nav_compare"),
     ("API Console", "API Console", "terminal-square", "nav_api_console"),
     ("History", "History", "history", "nav_history"),
     ("Prompt Templates", "Prompt Templates", "library", "nav_templates"),
     ("Settings", "Settings", "settings", "nav_settings"),
 ]
+
+
+LOGO_PATH = Path(__file__).resolve().parent.parent / "assets" / "logo.png"
+
+
+def _logo_base64() -> str:
+    if LOGO_PATH.exists():
+        return base64.b64encode(LOGO_PATH.read_bytes()).decode("ascii")
+    return ""
+
+
+def promptopt_logo(size: int = 36) -> str:
+    """Return the official PromptOpt logo image tag."""
+    b64 = _logo_base64()
+    if not b64:
+        return ""
+    return (
+        f'<img src="data:image/png;base64,{b64}" width="{size}" height="{size}" '
+        f'alt="PromptOpt Logo" style="border-radius:8px; object-fit:cover; display:block; flex-shrink:0;" />'
+    )
+
+
+PROMPTOPT_LOGO_DATA_URI = str(LOGO_PATH) if LOGO_PATH.exists() else "✦"
 
 
 def lucide_icon(name: str, size: int = 18, color: str = "currentColor", stroke_width: float = 2.0) -> str:
@@ -116,7 +143,11 @@ def _icon_data_uri(name: str, color: str = "#FFFFFF") -> str:
 
 def _build_nav_icon_css() -> str:
     rules = []
-    for _, _, icon_name, key_slug in NAV_ITEMS:
+    icon_targets = [(icon_name, key_slug) for _, _, icon_name, key_slug in NAV_ITEMS]
+    icon_targets.append(("user", "sb_profile_btn"))
+    icon_targets.append(("user", "sb_guest_profile_btn"))
+    icon_targets.append(("log-out", "sb_signout_btn"))
+    for icon_name, key_slug in icon_targets:
         uri = _icon_data_uri(icon_name, "#DCE7F5")
         uri_active = _icon_data_uri(icon_name, "#FFFFFF")
         rules.append(
@@ -198,9 +229,32 @@ section[data-testid="stSidebar"] {{
     min-width: 260px;
 }}
 
+section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] {{
+    display: none !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}}
+
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"],
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 100vh !important;
+    padding-top: 0.75rem !important;
+    padding-bottom: 0.85rem !important;
+}}
+
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] > div {{
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+}}
+
 section[data-testid="stSidebar"] > div:first-child {{
-    padding-top: 1.1rem;
-    padding-bottom: 1rem;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
 }}
 
 section[data-testid="stSidebar"] p,
@@ -221,11 +275,46 @@ section[data-testid="stSidebar"] button {{
     text-align: left !important;
     justify-content: flex-start !important;
     border-radius: 8px !important;
-    padding: 0.55rem 0.85rem !important;
-    font-size: 15px !important;
+    padding: 0.42rem 0.8rem !important;
+    font-size: 14px !important;
     font-weight: 500 !important;
-    min-height: 42px !important;
+    min-height: 36px !important;
     transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}}
+
+section[data-testid="stSidebar"] .st-key-sb_signin_nav_btn button {{
+    background-color: #2B6CB0 !important;
+    border-color: #2B6CB0 !important;
+    color: #FFFFFF !important;
+    justify-content: center !important;
+    text-align: center !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    min-height: 34px !important;
+    padding: 0.35rem 0.5rem !important;
+}}
+
+section[data-testid="stSidebar"] .st-key-sb_signin_nav_btn button > div,
+section[data-testid="stSidebar"] .st-key-sb_signup_nav_btn button > div {{
+    justify-content: center !important;
+    text-align: center !important;
+}}
+
+section[data-testid="stSidebar"] .st-key-sb_signup_nav_btn button {{
+    background-color: rgba(255, 255, 255, 0.06) !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+    color: #E6EEF8 !important;
+    justify-content: center !important;
+    text-align: center !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    min-height: 34px !important;
+    padding: 0.35rem 0.5rem !important;
+}}
+
+section[data-testid="stSidebar"] .st-key-sb_signup_nav_btn button:hover {{
+    background-color: rgba(255, 255, 255, 0.12) !important;
+    border-color: rgba(255, 255, 255, 0.35) !important;
 }}
 
 section[data-testid="stSidebar"] button > div {{
@@ -266,9 +355,43 @@ section[data-testid="stSidebar"] button[kind="primary"]:hover {{
     display: flex;
     align-items: center;
     gap: 11px;
-    padding: 6px 8px 16px 8px;
-    margin-bottom: 12px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 4px 4px 12px 4px;
+    margin-bottom: 0;
+}}
+
+.sb-header-divider {{
+    height: 1px;
+    background-color: rgba(255, 255, 255, 0.12);
+    margin: 2px 0 12px 0;
+}}
+
+.sb-footer-anchor {{
+    margin-top: auto !important;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    width: 100%;
+}}
+
+section[data-testid="stSidebar"] .st-key-sb_collapse_btn button {{
+    width: 32px !important;
+    height: 32px !important;
+    min-height: 32px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+    align-items: center !important;
+    border-radius: 6px !important;
+    color: #C7D6EA !important;
+    margin-left: auto !important;
+}}
+
+section[data-testid="stSidebar"] .st-key-sb_collapse_btn button > div {{
+    justify-content: center !important;
+    width: auto !important;
+}}
+
+section[data-testid="stSidebar"] .st-key-sb_collapse_btn button:hover {{
+    background-color: rgba(255, 255, 255, 0.1) !important;
+    color: #FFFFFF !important;
 }}
 
 .sb-logo-mark {{
@@ -354,13 +477,30 @@ div[data-testid="stVerticalBlockBorderWrapper"] {{
     box-shadow: 0 1px 2px rgba(20, 43, 74, 0.04);
 }}
 
-textarea, input[type="text"], input[type="password"], input[type="number"] {{
+textarea, input[type="text"], input[type="number"] {{
     border-color: {PALETTE["border"]} !important;
     border-radius: 8px !important;
     color: {PALETTE["text_primary"]} !important;
 }}
 
-textarea:focus, input:focus {{
+[data-baseweb="input"] input[type="password"],
+[data-baseweb="base-input"] input[type="password"] {{
+    border: none !important;
+    box-shadow: none !important;
+    outline: none !important;
+    background: transparent !important;
+}}
+
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {{
+    display: none !important;
+}}
+
+[data-testid="InputInstructions"] {{
+    display: none !important;
+}}
+
+textarea:focus, input[type="text"]:focus, input[type="number"]:focus {{
     border-color: {PALETTE["accent_blue"]} !important;
     box-shadow: 0 0 0 2px rgba(53, 111, 168, 0.18) !important;
 }}
@@ -759,6 +899,9 @@ def init_session_state() -> None:
 
     s = st.session_state["settings"]
     defaults = {
+        "authenticated": False,
+        "user": None,
+        "auth_token": None,
         "active_view": "Dashboard",
         "prompt_name": "",
         "prompt": "",
@@ -790,7 +933,13 @@ def init_session_state() -> None:
 def inject_ui() -> None:
     init_session_state()
     st.markdown(_build_css(), unsafe_allow_html=True)
-    render_sidebar()
+    if st.session_state.get("active_view") == "Auth":
+        st.markdown(
+            "<style>section[data-testid='stSidebar'] { display: none !important; }</style>",
+            unsafe_allow_html=True,
+        )
+    else:
+        render_sidebar()
 
 
 def render_sidebar() -> None:
@@ -806,41 +955,165 @@ def render_sidebar() -> None:
                 width: 72px !important;
                 transition: width 0.2s ease;
             }
+            section[data-testid="stSidebar"] > div:first-child,
+            section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: center !important;
+                padding-left: 0.45rem !important;
+                padding-right: 0.45rem !important;
+            }
             section[data-testid="stSidebar"] .sb-brand-text,
-            section[data-testid="stSidebar"] .sb-nav-label { display: none !important; }
-            section[data-testid="stSidebar"] button { padding: 8px 4px !important; text-align: center !important; }
+            section[data-testid="stSidebar"] .sb-nav-label,
+            section[data-testid="stSidebar"] .sb-header-divider {
+                display: none !important;
+                height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            section[data-testid="stSidebar"] .sb-brand-card {
+                justify-content: center !important;
+                padding: 2px 0 8px 0 !important;
+                margin: 0 auto 4px auto !important;
+                width: 100% !important;
+            }
+            section[data-testid="stSidebar"] .st-key-sb_profile_btn button,
+            section[data-testid="stSidebar"] .st-key-sb_signin_nav_btn button,
+            section[data-testid="stSidebar"] .st-key-sb_collapse_btn button,
+            section[data-testid="stSidebar"] .st-key-sb_signout_btn button {
+                width: 44px !important;
+                height: 38px !important;
+                min-height: 38px !important;
+                margin: 2px auto !important;
+                padding: 0 !important;
+                justify-content: center !important;
+                gap: 0 !important;
+            }
+            section[data-testid="stSidebar"] .sb-footer-anchor {
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: center !important;
+            }
+            section[data-testid="stSidebar"] button {
+                width: 44px !important;
+                height: 42px !important;
+                min-height: 42px !important;
+                padding: 0 !important;
+                margin: 0 auto !important;
+                justify-content: center !important;
+                align-items: center !important;
+                gap: 0 !important;
+            }
+            section[data-testid="stSidebar"] button > div {
+                width: auto !important;
+                justify-content: center !important;
+            }
             </style>
             """,
             unsafe_allow_html=True,
         )
 
     with st.sidebar:
-        if st.button("»" if collapsed else "«", key="sb_collapse_btn", help="Toggle icon-only sidebar", use_container_width=True):
-            st.session_state["sidebar_collapsed"] = not collapsed
-            st.rerun()
-
-        brand_icon = lucide_icon("sparkles", size=18, color="#FFFFFF")
-        st.markdown(
-            f"""
-            <div class="sb-brand-card">
-                <div class="sb-logo-mark">{brand_icon}</div>
-                <div class="sb-brand-text">
-                    <div class="sb-brand-title">PromptOpt</div>
-                    <div class="sb-brand-sub">AI Prompt Workbench</div>
+        brand_logo = promptopt_logo(36)
+        if collapsed:
+            st.markdown(
+                f"""
+                <div class="sb-brand-card">
+                    {brand_logo}
                 </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+                """,
+                unsafe_allow_html=True,
+            )
+            if st.button("»", key="sb_collapse_btn", help="Expand sidebar"):
+                st.session_state["sidebar_collapsed"] = False
+                st.rerun()
+        else:
+            hdr_left, hdr_right = st.columns([4.0, 1.0], vertical_alignment="center")
+            with hdr_left:
+                st.markdown(
+                    f"""
+                    <div class="sb-brand-card">
+                        {brand_logo}
+                        <div class="sb-brand-text">
+                            <div class="sb-brand-title">PromptOpt</div>
+                            <div class="sb-brand-sub">AI Prompt Workbench</div>
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+            with hdr_right:
+                if st.button("«", key="sb_collapse_btn", help="Collapse sidebar"):
+                    st.session_state["sidebar_collapsed"] = True
+                    st.rerun()
+            st.markdown('<div class="sb-header-divider"></div>', unsafe_allow_html=True)
 
-        st.markdown('<div class="sb-nav-label">Navigation</div>', unsafe_allow_html=True)
+        if not collapsed:
+            st.markdown('<div class="sb-nav-label">Workspace</div>', unsafe_allow_html=True)
 
-        for view_key, label, _, key_slug in NAV_ITEMS:
+        for idx, (view_key, label, _, key_slug) in enumerate(NAV_ITEMS):
+            if idx == 4 and not collapsed:
+                st.markdown('<div class="sb-nav-label" style="margin-top:8px;">Resources &amp; Tools</div>', unsafe_allow_html=True)
             btn_type = "primary" if active == view_key else "secondary"
             btn_label = "" if collapsed else label
-            if st.button(btn_label, key=key_slug, type=btn_type, help=label, use_container_width=True):
+            if st.button(btn_label, key=key_slug, type=btn_type, help=label, use_container_width=not collapsed):
                 st.session_state["active_view"] = view_key
                 st.rerun()
+
+        st.markdown('<div class="sb-footer-anchor">', unsafe_allow_html=True)
+        is_auth = bool(st.session_state.get("authenticated"))
+
+        if is_auth:
+            user_info = st.session_state.get("user") or {}
+            profile_name = user_info.get("full_name") or "Profile"
+            profile_label = "" if collapsed else f"Signed in as {profile_name}"
+            profile_type = "primary" if active == "Profile" else "secondary"
+            if st.button(profile_label, key="sb_profile_btn", type=profile_type, help=f"Profile ({profile_name})", use_container_width=not collapsed):
+                st.session_state["active_view"] = "Profile"
+                st.rerun()
+
+            signout_label = "" if collapsed else "Sign Out"
+            if st.button(signout_label, key="sb_signout_btn", help="Sign Out", use_container_width=not collapsed):
+                import api_client
+                token = st.session_state.get("auth_token")
+                try:
+                    api_client.logout_user(token)
+                except Exception:
+                    pass
+                st.session_state["authenticated"] = False
+                st.session_state["user"] = None
+                st.session_state["auth_token"] = None
+                for k in (
+                    "prompt_name", "prompt", "examples", "analysis", "optimization",
+                    "original_generation", "optimized_generation", "evaluation",
+                    "selected_run_id", "selected_history_id", "comparison_results",
+                ):
+                    st.session_state.pop(k, None)
+                st.session_state["active_view"] = "Dashboard"
+                st.rerun()
+        else:
+            if not collapsed:
+                guest_type = "primary" if active == "Profile" else "secondary"
+                if st.button("Guest Mode", key="sb_guest_profile_btn", type=guest_type, help="View Guest Profile", use_container_width=True):
+                    st.session_state["active_view"] = "Profile"
+                    st.rerun()
+                g_c1, g_c2 = st.columns(2, gap="small")
+                with g_c1:
+                    if st.button("Sign In", key="sb_signin_nav_btn", type="primary", use_container_width=True):
+                        st.session_state["auth_tab"] = "signin"
+                        st.session_state["active_view"] = "Auth"
+                        st.rerun()
+                with g_c2:
+                    if st.button("Create Account", key="sb_signup_nav_btn", use_container_width=True):
+                        st.session_state["auth_tab"] = "signup"
+                        st.session_state["active_view"] = "Auth"
+                        st.rerun()
+            else:
+                if st.button("", key="sb_guest_profile_btn", help="Sign In / Guest Profile"):
+                    st.session_state["active_view"] = "Profile"
+                    st.rerun()
+
+        st.markdown("</div>", unsafe_allow_html=True)
 
 
 def render_header(title: str, subtitle: str, icon_name: Optional[str] = None) -> None:

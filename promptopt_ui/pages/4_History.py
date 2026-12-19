@@ -14,6 +14,23 @@ render_header(
     icon_name="history",
 )
 
+if not st.session_state.get("authenticated"):
+    render_empty_state(
+        "Sign in to view your optimization history",
+        "You're currently browsing in Guest Mode. Sign in or create an account to save and inspect your personal optimization history.",
+        icon_name="history",
+    )
+    _, h2, h3, _ = st.columns([1.0, 1.2, 1.2, 1.0])
+    with h2:
+        if st.button("Sign In", key="hist_guest_signin", type="primary", use_container_width=True):
+            st.session_state["active_view"] = "Auth"
+            st.rerun()
+    with h3:
+        if st.button("Create Account", key="hist_guest_signup", use_container_width=True):
+            st.session_state["active_view"] = "Auth"
+            st.rerun()
+    st.stop()
+
 
 def _parse_date(iso_str: Optional[str]) -> Optional[date]:
     if not iso_str:

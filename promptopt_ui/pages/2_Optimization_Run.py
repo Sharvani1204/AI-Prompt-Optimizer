@@ -151,6 +151,9 @@ with top_r:
 
 runs = _build_unified_runs()
 
+if not st.session_state.get("authenticated"):
+    st.info("Guest Mode: Showing runs from your current session. Sign in to save and inspect your personal optimization history.")
+
 if not runs:
     render_empty_state(
         "No optimization runs available",
