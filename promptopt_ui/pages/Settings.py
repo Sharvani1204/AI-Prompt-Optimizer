@@ -76,61 +76,7 @@ with st.container(border=True):
     st.session_state["quality_threshold"] = s["quality_threshold"]
     st.session_state["max_iterations"] = s["max_iterations"]
 
-# 2. API Configuration (Secrets never displayed)
-with st.container(border=True):
-    st.markdown('<div class="po-card-title">API Configuration</div>', unsafe_allow_html=True)
-    s["api_base_url"] = st.text_input(
-        "FastAPI Backend URL",
-        value=str(s.get("api_base_url", api_client.DEFAULT_BASE_URL)),
-        help="Base URL used by PromptOpt UI to call /analyze, /optimize, /generate, /evaluate, /feedback, and /history.",
-    )
-
-    st.caption(
-        "Secret API keys are never displayed. Environment variables are checked automatically; "
-        "you may optionally supply a session-only override below (stored only in memory for this browser session)."
-    )
-
-    providers = [
-        ("OpenAI (GPT)", "OPENAI_API_KEY", "Supports live calls in api.py /generate when set."),
-        ("Google (Gemini)", "GEMINI_API_KEY", "Detected for status; api.py currently uses simulated fallback."),
-        ("Anthropic (Claude)", "ANTHROPIC_API_KEY", "Detected for status; api.py currently uses simulated fallback."),
-        ("Groq / Meta (Llama)", "GROQ_API_KEY", "Detected for status; api.py currently uses simulated fallback."),
-    ]
-    for label, env_var, note in providers:
-        has_env = bool(os.environ.get(env_var))
-        has_session = bool(st.session_state.get("api_keys", {}).get(env_var)) and not (
-            os.environ.get(env_var) == st.session_state.get("api_keys", {}).get(env_var)
-        )
-        if has_env:
-            pill = '<span class="po-pill po-pill-ok">Configured via Environment</span>'
-        elif st.session_state.get("api_keys", {}).get(env_var):
-            pill = '<span class="po-pill po-pill-accent">Configured for Current Session</span>'
-        else:
-            pill = '<span class="po-pill po-pill-warn">Not Configured (Simulated Mode)</span>'
-
-        p_c1, p_c2, p_c3 = st.columns([1.4, 1.8, 0.7])
-        with p_c1:
-            st.markdown(f"**{escape(label)}**<br>{pill}", unsafe_allow_html=True)
-            st.caption(note)
-        with p_c2:
-            # Never populate input value with existing secret
-            new_key = st.text_input(
-                f"Session Override ({env_var})",
-                value="",
-                type="password",
-                placeholder="Enter key to set for current session (not displayed)...",
-                key=f"override_{env_var}",
-            )
-            if new_key.strip():
-                st.session_state["api_keys"][env_var] = new_key.strip()
-        with p_c3:
-            st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
-            if st.button("Clear Session Key", key=f"clear_{env_var}", use_container_width=True):
-                st.session_state["api_keys"][env_var] = os.environ.get(env_var, "")
-                st.toast(f"Cleared session override for {env_var}.")
-                st.rerun()
-
-# 3. Application Preferences
+# 2. Application Preferences
 with st.container(border=True):
     st.markdown('<div class="po-card-title">Application Preferences</div>', unsafe_allow_html=True)
     ap1, ap2 = st.columns(2, gap="medium")
@@ -148,48 +94,6 @@ with st.container(border=True):
             help="Number of records requested from GET /history across Dashboard, Optimization Runs, and History.",
         )
     )
-
-# 4. Database & Backend Connection Status
-with st.container(border=True):
-    st.markdown('<div class="po-card-title">Database &amp; Backend Connection Status</div>', unsafe_allow_html=True)
-    if st.button("Refresh Connection Status", type="primary"):
-        st.rerun()
-
-    st1, st2 = st.columns(2, gap="large")
-    with st1:
-        st.markdown("**FastAPI Backend (`/health`)**")
-        try:
-            health = api_client.check_health()
-            st.markdown(
-                f'<span class="po-pill po-pill-ok">Connected · {escape(str(health.get("status", "ok")).upper())}</span>',
-                unsafe_allow_html=True,
-            )
-            st.caption(f"Service: {health.get('service')} v{health.get('version')}")
-            mods = health.get("member_modules", {})
-            if mods:
-                st.markdown(
-                    ", ".join(f"`{k}: {v}`" for k, v in mods.items())
-                )
-        except api_client.APIClientError as exc:
-            st.markdown('<span class="po-pill po-pill-error">Disconnected</span>', unsafe_allow_html=True)
-            st.error(str(exc))
-
-    with st2:
-        st.markdown("**SQLite Database (`promptopt.db`)**")
-        db_info = api_client.check_db_status()
-        if db_info["connected"]:
-            st.markdown('<span class="po-pill po-pill-ok">Connected</span>', unsafe_allow_html=True)
-            st.caption(f"Path: `{db_info['path']}`")
-            counts = db_info.get("counts", {})
-            if counts:
-                for tbl, cnt in counts.items():
-                    st.markdown(f"- `{tbl}`: **{cnt}** record(s)")
-            else:
-                st.caption("Connected, no tables initialized yet.")
-        else:
-            st.markdown('<span class="po-pill po-pill-warn">Unavailable</span>', unsafe_allow_html=True)
-            st.caption(db_info.get("error") or "Database not reachable.")
-
 
 st.divider()
 with st.container(border=True):

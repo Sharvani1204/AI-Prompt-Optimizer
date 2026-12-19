@@ -795,42 +795,52 @@ def inject_ui() -> None:
 
 def render_sidebar() -> None:
     active = st.session_state.get("active_view", "Dashboard")
+    collapsed = bool(st.session_state.get("sidebar_collapsed", False))
+    if collapsed:
+        st.markdown(
+            """
+            <style>
+            section[data-testid="stSidebar"] {
+                min-width: 72px !important;
+                max-width: 72px !important;
+                width: 72px !important;
+                transition: width 0.2s ease;
+            }
+            section[data-testid="stSidebar"] .sb-brand-text,
+            section[data-testid="stSidebar"] .sb-nav-label { display: none !important; }
+            section[data-testid="stSidebar"] button { padding: 8px 4px !important; text-align: center !important; }
+            </style>
+            """,
+            unsafe_allow_html=True,
+        )
+
     with st.sidebar:
+        if st.button("»" if collapsed else "«", key="sb_collapse_btn", help="Toggle icon-only sidebar", use_container_width=True):
+            st.session_state["sidebar_collapsed"] = not collapsed
+            st.rerun()
+
         brand_icon = lucide_icon("sparkles", size=18, color="#FFFFFF")
         st.markdown(
             f"""
             <div class="sb-brand-card">
                 <div class="sb-logo-mark">{brand_icon}</div>
-                <div>
+                <div class="sb-brand-text">
                     <div class="sb-brand-title">PromptOpt</div>
                     <div class="sb-brand-sub">AI Prompt Workbench</div>
                 </div>
             </div>
-            <div class="sb-nav-label">Navigation</div>
             """,
             unsafe_allow_html=True,
         )
+
+        st.markdown('<div class="sb-nav-label">Navigation</div>', unsafe_allow_html=True)
 
         for view_key, label, _, key_slug in NAV_ITEMS:
             btn_type = "primary" if active == view_key else "secondary"
-            if st.button(label, key=key_slug, type=btn_type, use_container_width=True):
+            btn_label = "" if collapsed else label
+            if st.button(btn_label, key=key_slug, type=btn_type, help=label, use_container_width=True):
                 st.session_state["active_view"] = view_key
                 st.rerun()
-
-        import api_client
-
-        online = api_client.is_backend_online(api_client.get_base_url())
-        dot_color = PALETTE["success"] if online else PALETTE["error"]
-        status_text = "Backend: online" if online else "Backend: offline"
-        st.markdown(
-            f"""
-            <div class="sb-status-pill">
-                <span class="sb-dot" style="background-color: {dot_color};"></span>
-                <span>{status_text}</span>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
 
 
 def render_header(title: str, subtitle: str, icon_name: Optional[str] = None) -> None:
