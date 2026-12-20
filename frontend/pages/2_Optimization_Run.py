@@ -45,14 +45,15 @@ def _build_unified_runs() -> List[Dict[str, Any]]:
         if pid is not None and pid not in session_by_pid:
             session_by_pid[int(pid)] = sr
 
-    # 2. Load persisted optimization runs from SQLite via GET /history
+    # 2. Load persisted optimization runs from SQLite via GET /history (authenticated only)
     history_rows: List[Dict[str, Any]] = []
     backend_error: Optional[str] = None
-    try:
-        limit = int(st.session_state.get("settings", {}).get("history_limit", 50))
-        history_rows = api_client.get_history(limit=limit)
-    except api_client.APIClientError as exc:
-        backend_error = str(exc)
+    if st.session_state.get("authenticated") and st.session_state.get("auth_token"):
+        try:
+            limit = int(st.session_state.get("settings", {}).get("history_limit", 50))
+            history_rows = api_client.get_history(limit=limit)
+        except api_client.APIClientError as exc:
+            backend_error = str(exc)
 
     for rec in history_rows:
         pid = rec.get("id")

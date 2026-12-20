@@ -84,7 +84,7 @@ class HybridPromptOptimizer:
         )
 
         # C. Gradient-inspired textual refinement
-        refined_prompt, _ = gradient_inspired_refinement(
+        refined_prompt, refined_score = gradient_inspired_refinement(
             prompt=best_candidate,
             current_score=bayesian_score,
             weaknesses=weaknesses,
@@ -93,8 +93,11 @@ class HybridPromptOptimizer:
             threshold=self.quality_threshold,
         )
 
+        # Retain whichever candidate achieved the higher score
+        final_prompt = refined_prompt if refined_score >= bayesian_score else best_candidate
+
         # D. Final Member 1 re-analysis
-        final_analysis = analyze_prompt(refined_prompt)
+        final_analysis = analyze_prompt(final_prompt)
         final_score = float(calculate_prompt_score(final_analysis)["score"])
         improvement = round(final_score - orig_score, 2)
         threshold_met = final_score >= self.quality_threshold
@@ -107,7 +110,7 @@ class HybridPromptOptimizer:
         return {
             "original_prompt": prompt,
             "original_score": orig_score,
-            "optimized_prompt": refined_prompt,
+            "optimized_prompt": final_prompt,
             "optimized_score": final_score,
             "improvement": improvement,
             "optimization_required": True,

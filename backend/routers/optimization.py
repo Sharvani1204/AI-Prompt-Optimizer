@@ -91,11 +91,11 @@ def optimize_endpoint(request: OptimizeRequest, current_user=Depends(get_optiona
         if prompt_id is not None:
             _verify_prompt_ownership(prompt_id, current_user)
 
-        provider = get_provider("gpt-4o")
+        provider = get_provider(request.model_name)
         llm_rewriter_used = provider.is_configured()
 
         def _llm_provider_fn(meta_prompt: str) -> str:
-            res = provider.generate(meta_prompt, model_name="gpt-4o")
+            res = provider.generate(meta_prompt, model_name=request.model_name)
             if res.error:
                 raise RuntimeError(res.error)
             return res.text

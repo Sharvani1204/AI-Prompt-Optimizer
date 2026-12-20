@@ -46,3 +46,32 @@ def test_guest_rate_limit_enforced():
     assert exc.value.status_code == 429
     # Authenticated users bypass guest rate limit
     enforce_guest_rate_limit(fake_req, is_authenticated=True)
+
+
+def test_provider_selection_flows_into_hybrid_optimizer():
+    import json
+    from backend.providers import get_provider, ProviderResult
+
+    provider = get_provider("gemini-1.5-pro", api_key="test-env-key")
+    assert provider.provider_name == "gemini"
+
+    mock_json = json.dumps([
+        {
+            "prompt": "Act as an expert AI educator. Explain Artificial Intelligence clearly for beginners.",
+            "rationale": "Clear role and scope.",
+        },
+        {
+            "prompt": "Act as a CS lecturer. Define AI, its types, and real-world applications.",
+            "rationale": "Structured breakdown.",
+        },
+    ])
+
+    with patch.object(provider, "generate", return_value=ProviderResult(provider="gemini", model_name="gemini-1.5-pro", text=mock_json)):
+        opt = HybridPromptOptimizer(quality_threshold=70.0, max_iterations=6)
+        res = opt.optimize(
+            "What is AI",
+            llm_provider_fn=lambda mp: provider.generate(mp, model_name="gemini-1.5-pro").text,
+        )
+    assert res["optimization_required"] is True
+    assert res["candidates_tested"] >= 1
+    assert "AI" in res["optimized_prompt"]

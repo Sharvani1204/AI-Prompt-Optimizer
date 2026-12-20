@@ -1,7 +1,11 @@
 import json
 from unittest.mock import patch
 from optimization.llm_rewriter.rewriter import rewrite_prompt_candidates
-from optimization.refinement import HybridPromptOptimizer
+from optimization.refinement import HybridPromptOptimizer, QUALITY_THRESHOLD
+
+
+def test_quality_threshold_is_70():
+    assert QUALITY_THRESHOLD == 70.0
 
 
 def test_threshold_skips_optimization_when_score_ge_70():
@@ -13,27 +17,53 @@ def test_threshold_skips_optimization_when_score_ge_70():
     assert res["original_score"] == 78.0
 
 
-def test_hybrid_optimizer_with_mocked_llm_rewriter():
-    weak_prompt = "Explain machine learning."
+def test_what_is_ai_produces_complete_prompt_without_bracketed_tags():
+    opt = HybridPromptOptimizer(quality_threshold=70.0, max_iterations=8)
+    res = opt.optimize("What is AI")
+    out = res["optimized_prompt"]
+    assert res["optimization_required"] is True
+    assert res["optimized_score"] > res["original_score"]
+    assert "Act as" in out
+    assert "AI" in out
+    for tag in ("[Context:", "[Format:", "[Specificity:", "[Constraints:", "[Improvement target:"):
+        assert tag not in out
 
-    def mock_llm_provider(meta_prompt: str) -> str:
+
+def test_llm_rewriter_generates_two_candidates_and_handles_invalid_json():
+    def valid_provider(_: str) -> str:
         return json.dumps([
             {
-                "prompt": (
-                    "Act as an ML instructor. Explain machine learning for beginners. "
-                    "Constraints: Keep under 150 words, avoid jargon. "
-                    "Output Format: Return a numbered list with 3 key points."
-                ),
-                "rationale": "Added role, audience, constraints, and output format.",
-            }
+                "prompt": "Act as an expert AI educator. Explain Artificial Intelligence clearly for beginners.",
+                "rationale": "Beginner-friendly role and clarity.",
+            },
+            {
+                "prompt": "Act as a computer science lecturer. Define AI, its types, and real-world applications.",
+                "rationale": "Structured academic scope.",
+            },
         ])
 
-    candidates = rewrite_prompt_candidates(weak_prompt, ["No constraints"], provider_fn=mock_llm_provider)
-    assert len(candidates) == 1
-    assert candidates[0].source == "llm_rewriter"
+    cands = rewrite_prompt_candidates("What is AI", ["No context"], provider_fn=valid_provider)
+    assert len(cands) == 2
 
+    def invalid_provider(_: str) -> str:
+        return "not valid json"
+
+    assert rewrite_prompt_candidates("What is AI", ["No context"], provider_fn=invalid_provider) == []
+
+    def failing_provider(_: str) -> str:
+        raise RuntimeError("Provider timeout")
+
+    assert rewrite_prompt_candidates("What is AI", ["No context"], provider_fn=failing_provider) == []
+
+
+def test_lower_scoring_refinement_never_replaces_better_candidate():
     opt = HybridPromptOptimizer(quality_threshold=70.0, max_iterations=6)
-    res = opt.optimize(weak_prompt, task="Education", llm_provider_fn=mock_llm_provider)
-    assert res["optimization_required"] is True
-    assert res["optimized_score"] >= res["original_score"]
-    assert res["candidates_tested"] >= 1
+    with patch(
+        "optimization.refinement.hybrid_optimizer.run_bayesian_search",
+        return_value=("Better Bayesian Candidate", 82.0, {"iterations": 2, "evaluated_candidates": 2, "history": []}),
+    ), patch(
+        "optimization.refinement.hybrid_optimizer.gradient_inspired_refinement",
+        return_value=("Worse Refined Candidate", 60.0),
+    ):
+        res = opt.optimize("What is AI")
+    assert res["optimized_prompt"] == "Better Bayesian Candidate"

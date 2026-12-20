@@ -64,8 +64,15 @@ class APIClientError(Exception):
 def _request(method: str, endpoint: str, **kwargs: Any) -> Any:
     base_url = get_base_url()
     url = f"{base_url}{endpoint}"
+    headers = dict(kwargs.pop("headers", {}) or {})
     try:
-        resp = get_http_session().request(method, url, timeout=TIMEOUT, **kwargs)
+        token = st.session_state.get("auth_token")
+    except Exception:
+        token = None
+    if token and "Authorization" not in headers:
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        resp = get_http_session().request(method, url, headers=headers, timeout=TIMEOUT, **kwargs)
         resp.raise_for_status()
         return resp.json()
     except requests.exceptions.ConnectionError as exc:
@@ -232,8 +239,6 @@ def generate_response(
         "model_name": resolved_model,
         "is_optimized": bool(is_optimized),
     }
-    if api_key:
-        payload["api_key"] = api_key
     t0 = time.perf_counter()
     data = _request("POST", "/generate", json=payload)
     data["latency_s"] = round(time.perf_counter() - t0, 3)

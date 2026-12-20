@@ -30,6 +30,8 @@ def _format_timestamp(ts: Optional[str]) -> str:
 
 
 def _load_dashboard_history(limit: int) -> Tuple[List[Dict[str, Any]], Optional[str]]:
+    if not st.session_state.get("authenticated") or not st.session_state.get("auth_token"):
+        return [], None
     try:
         rows = api_client.get_history(limit=limit)
         return rows, None

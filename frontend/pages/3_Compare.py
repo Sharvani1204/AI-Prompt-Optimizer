@@ -34,10 +34,11 @@ default_opt = opt_session.get("optimized_prompt") or ""
 default_pid = opt_session.get("prompt_id") or (st.session_state.get("analysis") or {}).get("prompt_id")
 
 history_rows: List[Dict[str, Any]] = []
-try:
-    history_rows = api_client.get_history(limit=int(st.session_state.get("settings", {}).get("history_limit", 50)))
-except api_client.APIClientError:
-    history_rows = []
+if st.session_state.get("authenticated") and st.session_state.get("auth_token"):
+    try:
+        history_rows = api_client.get_history(limit=int(st.session_state.get("settings", {}).get("history_limit", 50)))
+    except api_client.APIClientError:
+        history_rows = []
 
 with st.container(border=True):
     st.markdown('<div class="po-card-title">Comparison Setup</div>', unsafe_allow_html=True)
