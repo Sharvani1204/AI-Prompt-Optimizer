@@ -18,7 +18,8 @@ class AnalyzeResponse(BaseModel):
 class OptimizeRequest(BaseModel):
     prompt: str = Field(..., description="Prompt to optimize", min_length=1)
     prompt_id: Optional[int] = Field(None, description="Optional DB ID of the analyzed prompt")
-    model_name: str = Field("gpt-4o", description="Target LLM model for rewriting")
+    provider: str = Field("gemini", description="Target LLM provider (gemini, openai, anthropic, groq)")
+    model_name: Optional[str] = Field(None, description="Optional target LLM model name")
     task: str = Field("General", description="Intended task category")
     quality_threshold: float = Field(70.0, ge=0.0, le=100.0, description="Target score threshold (default 70.0)")
     max_iterations: int = Field(10, ge=1, le=50, description="Max optimization iterations")

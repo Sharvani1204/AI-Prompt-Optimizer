@@ -46,6 +46,12 @@ def health():
         "service": "PromptOpt API",
         "version": "1.0.0",
         "database": "connected",
+        "providers": {
+            "openai": get_provider("gpt-4o").is_configured(),
+            "gemini": get_provider("gemini-1.5-pro").is_configured(),
+            "anthropic": get_provider("claude-3.5-sonnet").is_configured(),
+            "groq": get_provider("llama-3").is_configured(),
+        },
         "member_modules": {
             "member1": "active",
             "member2": "active",
@@ -91,11 +97,21 @@ def optimize_endpoint(request: OptimizeRequest, current_user=Depends(get_optiona
         if prompt_id is not None:
             _verify_prompt_ownership(prompt_id, current_user)
 
-        provider = get_provider(request.model_name)
+        provider_defaults = {
+            "gemini": "gemini-3.5-flash-lite",
+            "gpt": "gpt-4o",
+            "openai": "gpt-4o",
+            "claude": "claude-3.5-sonnet",
+            "anthropic": "claude-3.5-sonnet",
+            "llama": "llama-3.1-8b-instant",
+            "groq": "llama-3.1-8b-instant",
+        }
+        target_model = request.model_name or provider_defaults.get((request.provider or "gemini").lower(), "gemini-3.5-flash-lite")
+        provider = get_provider(target_model)
         llm_rewriter_used = provider.is_configured()
 
         def _llm_provider_fn(meta_prompt: str) -> str:
-            res = provider.generate(meta_prompt, model_name=request.model_name)
+            res = provider.generate(meta_prompt, model_name=target_model)
             if res.error:
                 raise RuntimeError(res.error)
             return res.text

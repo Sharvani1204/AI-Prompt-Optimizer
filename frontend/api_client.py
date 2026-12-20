@@ -13,7 +13,7 @@ TIMEOUT = 20
 LLM_OPTIONS = ["GPT", "Gemini", "Claude", "Llama"]
 MODEL_NAME_MAP = {
     "GPT": "gpt-4o",
-    "Gemini": "gemini-1.5-pro",
+    "Gemini": "gemini-3.5-flash-lite",
     "Claude": "claude-3.5-sonnet",
     "Llama": "llama-3",
 }
@@ -60,6 +60,10 @@ def get_http_session() -> requests.Session:
 class APIClientError(Exception):
     """Raised when a backend API call fails."""
 
+    def __init__(self, message: str, status_code: Optional[int] = None):
+        super().__init__(message)
+        self.status_code = status_code
+
 
 def _request(method: str, endpoint: str, **kwargs: Any) -> Any:
     base_url = get_base_url()
@@ -93,7 +97,7 @@ def _request(method: str, endpoint: str, **kwargs: Any) -> Any:
                         message = first_msg.strip()
             except ValueError:
                 pass
-        raise APIClientError(message) from exc
+        raise APIClientError(message, status_code=exc.response.status_code if exc.response is not None else None) from exc
 
 
 def raw_request(
@@ -153,6 +157,20 @@ def is_backend_online(base_url: str) -> bool:
     return False
 
 
+@st.cache_data(ttl=10, show_spinner=False)
+def get_provider_status(base_url: str) -> Dict[str, bool]:
+    """Fetch boolean provider key status from GET /health (never exposes keys)."""
+    if USE_MOCKS:
+        return {"openai": False, "gemini": False, "anthropic": False, "groq": False}
+    try:
+        resp = get_http_session().get(f"{base_url.rstrip('/')}/health", timeout=3)
+        if resp.status_code == 200:
+            return resp.json().get("providers") or {}
+    except requests.exceptions.RequestException:
+        pass
+    return {}
+
+
 def analyze_prompt(prompt: str) -> Dict[str, Any]:
     """POST /analyze -> metrics (0-1), overall_score (0-100), grade, weaknesses."""
     if USE_MOCKS:
@@ -182,8 +200,10 @@ def analyze_prompt(prompt: str) -> Dict[str, Any]:
 def optimize_prompt(
     prompt: str,
     prompt_id: Optional[int] = None,
-    quality_threshold: float = 85.0,
+    quality_threshold: float = 70.0,
     max_iterations: int = 10,
+    model_name: str = "gpt-4o",
+    task: str = "General",
 ) -> Dict[str, Any]:
     """POST /optimize -> Bayesian search + gradient-inspired refinement."""
     if USE_MOCKS:
@@ -211,6 +231,9 @@ def optimize_prompt(
         }
     payload: Dict[str, Any] = {
         "prompt": prompt,
+        "provider": (model_name or "gemini").lower(),
+        "model_name": resolve_model_name(model_name),
+        "task": task,
         "quality_threshold": float(quality_threshold),
         "max_iterations": int(max_iterations),
     }

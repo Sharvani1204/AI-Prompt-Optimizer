@@ -15,10 +15,14 @@ render_stepper(active_stage=1)
 
 # Top configuration status strip
 active_llm = st.session_state.get("target_llm", "GPT")
+provider_key_map = {"GPT": "openai", "Gemini": "gemini", "Claude": "anthropic", "Llama": "groq"}
+provider_status = api_client.get_provider_status(api_client.get_base_url())
 env_var = api_client.PROVIDER_ENV_MAP.get(active_llm, "")
-has_key = bool(st.session_state.get("api_keys", {}).get(env_var, ""))
+has_key = bool(provider_status.get(provider_key_map.get(active_llm, ""), False)) or bool(
+    st.session_state.get("api_keys", {}).get(env_var, "")
+)
 key_badge = (
-    '<span class="po-pill po-pill-ok">API Key Configured</span>'
+    '<span class="po-pill po-pill-ok">Live API Connected</span>'
     if has_key
     else '<span class="po-pill po-pill-warn">No Live Key (Simulated LLM Mode)</span>'
 )
@@ -26,7 +30,7 @@ st.markdown(
     f'<div style="margin-bottom:12px;">'
     f'<span class="po-pill po-pill-accent">Target LLM: {escape(active_llm)}</span>'
     f'{key_badge}'
-    f'<span class="po-pill">Threshold: {float(st.session_state.get("quality_threshold", 85.0)):.0f}</span>'
+    f'<span class="po-pill">Threshold: {float(st.session_state.get("quality_threshold", 70.0)):.0f}</span>'
     f'<span class="po-pill">Max Iterations: {int(st.session_state.get("max_iterations", 10))}</span>'
     f"</div>",
     unsafe_allow_html=True,
@@ -60,6 +64,7 @@ with st.container(border=True):
             "Summarization",
             "Data Analysis",
             "Creative Writing",
+            "Other (Custom)",
         ]
         if st.session_state.get("task_category") not in categories:
             st.session_state["task_category"] = "General"
@@ -69,6 +74,16 @@ with st.container(border=True):
             key="task_category",
             accept_new_options=False,
         )
+        if st.session_state["task_category"] == "Other (Custom)":
+            custom_role = st.text_input(
+                "Custom Role / Purpose",
+                value=st.session_state.get("custom_task_role", ""),
+                placeholder="Enter role or purpose, e.g., Data Scientist, Teacher, Interview Coach",
+            )
+            st.session_state["custom_task_role"] = custom_role
+            effective_task = custom_role.strip() or "General"
+        else:
+            effective_task = st.session_state["task_category"]
 
     prompt_val = st.text_area(
         "Prompt Text",
@@ -167,8 +182,10 @@ if optimize_clicked:
                 opt_res = api_client.optimize_prompt(
                     prompt=effective_prompt,
                     prompt_id=analysis_res.get("prompt_id") if analysis_res else None,
-                    quality_threshold=float(st.session_state.get("quality_threshold", 85.0)),
+                    quality_threshold=float(st.session_state.get("quality_threshold", 70.0)),
                     max_iterations=int(st.session_state.get("max_iterations", 10)),
+                    model_name=st.session_state.get("target_llm", "GPT"),
+                    task=effective_task,
                 )
                 opt_res["target_llm"] = st.session_state.get("target_llm", "GPT")
                 opt_res["task_category"] = st.session_state.get("task_category", "General")
@@ -199,7 +216,7 @@ analysis = st.session_state.get("analysis")
 if analysis:
     st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
     with st.container(border=True):
-        st.markdown('<div class="po-card-title">Prompt Quality Analysis (Member 1 Engine)</div>', unsafe_allow_html=True)
+        st.markdown('<div class="po-card-title">Prompt Quality Analyzer</div>', unsafe_allow_html=True)
         overall_score = float(analysis.get("overall_score", 0.0))
         grade = str(analysis.get("grade", ""))
         threshold = float(st.session_state.get("quality_threshold", 85.0))

@@ -54,7 +54,8 @@ def rewrite_prompt_candidates(
         "- Preserve the user's exact original intent without inventing unrelated requirements.\n"
         "- Add clear instructions, relevant context, specificity, constraints, and output format.\n"
         "- NEVER include bracketed diagnostic tags such as [Context], [Format], [Specificity], or [Constraints].\n"
-        f"Intended Task: {task}\n"
+        f"Target Role / Intended Task: {task}\n"
+        f"- Tailor the rewritten prompt's persona/role to '{task}' (e.g., 'Act as an expert {task}...' when suitable).\n"
         f"Detected Weaknesses:\n{weakness_block}\n\n"
         f"Original Prompt:\n{original_prompt.strip()}\n\n"
         'Return ONLY a valid JSON array of 2 objects, each with keys "prompt" and "rationale".'

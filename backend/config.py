@@ -1,7 +1,8 @@
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(dotenv_path=Path(__file__).resolve().parent.parent / ".env")
 
 APP_TITLE = "PromptOpt API"
 APP_DESCRIPTION = "Backend API for AI Prompt Optimization and Evaluation (IEEE Research)"

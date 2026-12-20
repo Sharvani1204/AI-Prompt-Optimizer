@@ -88,12 +88,12 @@ LUCIDE_PATHS = {
 # Exact ordered navigation specification: (view_key, label, lucide_icon_name, key_slug)
 NAV_ITEMS = [
     ("Dashboard", "Dashboard", "layout-dashboard", "nav_dashboard"),
-    ("New Optimization", "New Optimization", "wand-sparkles", "nav_new_opt"),
-    ("Optimization Runs", "Optimization Runs", "activity", "nav_opt_runs"),
-    ("LLM Comparison", "LLM Comparison", "git-compare-arrows", "nav_compare"),
-    ("API Console", "API Console", "terminal-square", "nav_api_console"),
-    ("History", "History", "history", "nav_history"),
-    ("Prompt Templates", "Prompt Templates", "library", "nav_templates"),
+    ("New Optimization", "Optimize Prompt", "wand-sparkles", "nav_new_opt"),
+    ("Optimization Runs", "Optimization Results", "activity", "nav_opt_runs"),
+    ("LLM Comparison", "Compare Models", "git-compare-arrows", "nav_compare"),
+    ("API Console", "API Status", "terminal-square", "nav_api_console"),
+    ("History", "Saved Prompts", "history", "nav_history"),
+    ("Prompt Templates", "Templates", "library", "nav_templates"),
     ("Settings", "Settings", "settings", "nav_settings"),
 ]
 
@@ -882,7 +882,7 @@ div[data-testid="stSelectbox"] input {{
 DEFAULT_SETTINGS = {
     "default_llm": "GPT",
     "default_category": "General",
-    "quality_threshold": 85.0,
+    "quality_threshold": 70.0,
     "max_iterations": 10,
     "auto_analyze": True,
     "history_limit": 50,
@@ -1085,6 +1085,7 @@ def render_sidebar() -> None:
                 st.session_state["auth_token"] = None
                 for k in (
                     "prompt_name", "prompt", "examples", "analysis", "optimization",
+                    "session_runs", "history_rows", "cmp_prompt_scores", "api_console_last",
                     "original_generation", "optimized_generation", "evaluation",
                     "selected_run_id", "selected_history_id", "comparison_results",
                 ):
@@ -1140,12 +1141,12 @@ def render_header(title: str, subtitle: str, icon_name: Optional[str] = None) ->
 
 def render_stepper(active_stage: int) -> None:
     stages = [
-        (1, "Analyze Prompt & Detect Weaknesses"),
-        (2, "Bayesian Search & Text Refinement"),
-        (3, "LLM Comparison & Evaluation"),
+        (1, "Analyze Prompt & Detect Weaknesses", "7-dimension heuristic prompt analysis"),
+        (2, "Hybrid Optimization", "LLM Rewriting, Candidate Generation, Bayesian Search & Refinement"),
+        (3, "LLM Comparison & Evaluation", "Compare responses and evaluate quality"),
     ]
     parts = ['<div class="po-stepper">']
-    for num, label in stages:
+    for num, label, tip in stages:
         if num < active_stage:
             cls = "po-step po-step-done"
             num_txt = "✓"
@@ -1156,7 +1157,7 @@ def render_stepper(active_stage: int) -> None:
             cls = "po-step"
             num_txt = str(num)
         parts.append(
-            f'<div class="{cls}"><span class="po-step-num">{num_txt}</span><span>{label}</span></div>'
+            f'<div class="{cls}" title="{tip}"><span class="po-step-num">{num_txt}</span><span>{label}</span></div>'
         )
     parts.append("</div>")
     st.markdown("".join(parts), unsafe_allow_html=True)

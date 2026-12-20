@@ -258,7 +258,7 @@ with left_col:
                     text=[f"Candidate idx: {idx}" for idx in indices],
                 )
             )
-            thresh = float(sel_run.get("quality_threshold", 85.0))
+            thresh = float(sel_run.get("quality_threshold", 70.0))
             fig.add_hline(
                 y=thresh,
                 line_dash="dash",

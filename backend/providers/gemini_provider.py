@@ -1,8 +1,11 @@
+import logging
 import os
 import time
 from typing import Optional
 import requests
 from .base import BaseLLMProvider, ProviderResult
+
+logger = logging.getLogger("PromptOpt.GeminiProvider")
 
 
 class GeminiProvider(BaseLLMProvider):
@@ -14,7 +17,7 @@ class GeminiProvider(BaseLLMProvider):
     def is_configured(self) -> bool:
         return bool(self.api_key and self.api_key.strip())
 
-    def generate(self, prompt: str, model_name: str = "gemini-1.5-pro", max_tokens: int = 800, temperature: float = 0.7) -> ProviderResult:
+    def generate(self, prompt: str, model_name: str = "gemini-3.5-flash-lite", max_tokens: int = 800, temperature: float = 0.7) -> ProviderResult:
         if not self.is_configured():
             return ProviderResult(
                 provider=self.provider_name,
@@ -34,7 +37,16 @@ class GeminiProvider(BaseLLMProvider):
                 },
                 timeout=self.timeout,
             )
-            resp.raise_for_status()
+            if resp.status_code != 200:
+                err_msg = f"Gemini HTTP {resp.status_code} for model '{model_name}': {resp.text[:300]}"
+                logger.error(err_msg)
+                return ProviderResult(
+                    provider=self.provider_name,
+                    model_name=model_name,
+                    text="",
+                    latency_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+                    error=err_msg,
+                )
             data = resp.json()
             elapsed = (time.perf_counter() - t0) * 1000.0
             candidates = data.get("candidates") or []
@@ -55,10 +67,12 @@ class GeminiProvider(BaseLLMProvider):
             )
         except Exception as exc:
             elapsed = (time.perf_counter() - t0) * 1000.0
+            err_msg = f"Gemini request failed for model '{model_name}': {exc}"
+            logger.error(err_msg)
             return ProviderResult(
                 provider=self.provider_name,
                 model_name=model_name,
                 text="",
                 latency_ms=round(elapsed, 2),
-                error=f"Gemini request failed: {exc}",
+                error=err_msg,
             )

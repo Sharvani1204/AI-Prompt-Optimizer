@@ -36,6 +36,11 @@ def _load_dashboard_history(limit: int) -> Tuple[List[Dict[str, Any]], Optional[
         rows = api_client.get_history(limit=limit)
         return rows, None
     except api_client.APIClientError as exc:
+        if exc.status_code == 401:
+            st.session_state["authenticated"] = False
+            st.session_state["user"] = None
+            st.session_state["auth_token"] = None
+            return [], "Session expired — please sign in again."
         return [], str(exc)
 
 
@@ -90,7 +95,7 @@ def _compute_stats(history: List[Dict[str, Any]], backend_error: Optional[str]) 
     return {
         "runs": (runs_val, runs_sub),
         "avg_score": (avg_val, avg_sub),
-        "token_savings": ("Not tracked", "Token usage is not persisted in SQLite"),
+        "token_savings": ("Not tracked", "Live token telemetry not stored yet"),
         "budget": (f"{max_iters} iters / run", "API spend telemetry not tracked"),
     }
 
@@ -105,7 +110,7 @@ def render_dashboard() -> None:
         <div class="po-hero-banner">
             <div class="po-project-subtitle">AI Prompt Optimization &amp; Evaluation Workbench</div>
             <h1>PromptOpt Workbench</h1>
-            <p>Analyze, optimize, and evaluate prompts across multiple LLMs using Bayesian Search and Gradient-Based Refinement.</p>
+            <p>Analyze, optimize, and evaluate prompts across multiple LLMs using Hybrid Optimization (LLM Rewriting, Candidate Generation, Bayesian Search, and Gradient-Inspired Refinement).</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -134,21 +139,21 @@ def render_dashboard() -> None:
     with qa1:
         with st.container(border=True):
             st.markdown(
-                f"{lucide_icon('wand-sparkles', 18, PALETTE['navy'])} **New Optimization**",
+                f"{lucide_icon('wand-sparkles', 18, PALETTE['navy'])} **Optimize Prompt**",
                 unsafe_allow_html=True,
             )
-            st.caption("Analyze weaknesses and run Bayesian + text refinement.")
-            if st.button("New Optimization", key="qa_new_opt", type="primary", use_container_width=True):
+            st.caption("Analyze weaknesses and run Hybrid Optimization.")
+            if st.button("Optimize Prompt", key="qa_new_opt", type="primary", use_container_width=True):
                 st.session_state["active_view"] = "New Optimization"
                 st.rerun()
     with qa2:
         with st.container(border=True):
             st.markdown(
-                f"{lucide_icon('git-compare-arrows', 18, PALETTE['navy'])} **Compare LLMs**",
+                f"{lucide_icon('git-compare-arrows', 18, PALETTE['navy'])} **Compare Models**",
                 unsafe_allow_html=True,
             )
             st.caption("Benchmark GPT, Gemini, Claude, and Llama responses.")
-            if st.button("Compare LLMs", key="qa_compare", use_container_width=True):
+            if st.button("Compare Models", key="qa_compare", use_container_width=True):
                 st.session_state["active_view"] = "LLM Comparison"
                 st.rerun()
     with qa3:

@@ -106,19 +106,20 @@ with st.container(border=True):
         default=[default_llm] if default_llm in all_llms else ["GPT"],
     )
 
-    # Show provider execution mode transparently
+    # Show provider execution mode transparently from backend /health
+    provider_status = api_client.get_provider_status(api_client.get_base_url())
+    provider_key_map = {"GPT": "openai", "Gemini": "gemini", "Claude": "anthropic", "Llama": "groq"}
     mode_badges = []
     for llm in all_llms:
-        env_var = api_client.PROVIDER_ENV_MAP.get(llm, "")
-        has_openai = llm == "GPT" and bool(st.session_state.get("api_keys", {}).get(env_var, ""))
-        if has_openai:
-            mode_badges.append(f'<span class="po-pill po-pill-ok">{llm}: Live OpenAI Key</span>')
+        is_live = bool(provider_status.get(provider_key_map.get(llm, ""), False))
+        if is_live:
+            mode_badges.append(f'<span class="po-pill po-pill-ok">{llm}: Live API Connected</span>')
         else:
-            mode_badges.append(f'<span class="po-pill po-pill-warn">{llm}: Simulated Backend Mode</span>')
+            mode_badges.append(f'<span class="po-pill po-pill-warn">{llm}: Simulated Fallback</span>')
     st.markdown("".join(mode_badges), unsafe_allow_html=True)
     st.caption(
-        "Note: Backend /generate uses live OpenAI API calls when OPENAI_API_KEY is configured for GPT, "
-        "and falls back to api.py's built-in deterministic research simulator when keys or provider adapters are absent."
+        "Live provider calls are routed through backend/providers/ using backend .env keys; "
+        "unconfigured providers use simulated fallback responses."
     )
 
     run_cmp_col, score_col = st.columns([1.4, 1.4])
