@@ -16,6 +16,11 @@ from .repository import (
     delete_session,
     update_user_profile,
     change_user_password,
+    SUPPORTED_API_KEY_PROVIDERS,
+    get_user_api_key_status,
+    get_user_encrypted_api_key,
+    upsert_user_api_key,
+    delete_user_api_key,
 )
 
 __all__ = [
@@ -41,4 +46,9 @@ __all__ = [
     "delete_session",
     "update_user_profile",
     "change_user_password",
+    "SUPPORTED_API_KEY_PROVIDERS",
+    "get_user_api_key_status",
+    "get_user_encrypted_api_key",
+    "upsert_user_api_key",
+    "delete_user_api_key",
 ]

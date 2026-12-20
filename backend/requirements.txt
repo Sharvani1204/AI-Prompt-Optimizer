@@ -11,3 +11,4 @@ numpy>=1.22.0
 scikit-learn>=1.0.0
 scikit-optimize>=0.10.0
 sentence-transformers>=2.2.0
+cryptography>=42.0.0

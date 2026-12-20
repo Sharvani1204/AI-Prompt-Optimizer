@@ -61,8 +61,8 @@ def rewrite_prompt_candidates(
         'Return ONLY a valid JSON array of 2 objects, each with keys "prompt" and "rationale".'
     )
 
+    raw = provider_fn(meta_prompt)
     try:
-        raw = provider_fn(meta_prompt)
         parsed = json.loads(_strip_json_fences(raw))
         candidates: List[RewriteCandidate] = []
         if isinstance(parsed, list):
@@ -77,5 +77,5 @@ def rewrite_prompt_candidates(
                     )
         return candidates
     except Exception as exc:
-        logger.warning(f"LLM rewriter failed or returned non-JSON output: {exc}")
+        logger.warning(f"LLM rewriter returned non-JSON output: {exc}")
         return []

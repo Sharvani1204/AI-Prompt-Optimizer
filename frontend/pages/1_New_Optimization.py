@@ -7,34 +7,54 @@ import api_client
 init_session_state()
 
 render_header(
-    "New Optimization",
+    "Optimize Prompt",
     "Analyze prompt structure across 7 heuristic dimensions and run Bayesian Search + Gradient-Inspired Refinement.",
     icon_name="wand-sparkles",
 )
 render_stepper(active_stage=1)
 
-# Top configuration status strip
-active_llm = st.session_state.get("target_llm", "GPT")
-provider_key_map = {"GPT": "openai", "Gemini": "gemini", "Claude": "anthropic", "Llama": "groq"}
-provider_status = api_client.get_provider_status(api_client.get_base_url())
-env_var = api_client.PROVIDER_ENV_MAP.get(active_llm, "")
-has_key = bool(provider_status.get(provider_key_map.get(active_llm, ""), False)) or bool(
-    st.session_state.get("api_keys", {}).get(env_var, "")
-)
-key_badge = (
-    '<span class="po-pill po-pill-ok">Live API Connected</span>'
+# Resolve current Target LLM immediately from widget state to avoid one-rerun badge lag
+llm_options = api_client.LLM_OPTIONS
+_widget_llm = st.session_state.get("opt_target_llm_widget")
+active_llm = _widget_llm if _widget_llm in llm_options else st.session_state.get("target_llm", "GPT")
+if active_llm not in llm_options:
+    active_llm = "GPT"
+st.session_state["target_llm"] = active_llm
+
+provider_id = api_client.PROVIDER_KEY_MAP.get(active_llm, active_llm.lower())
+session_llm_key = api_client.get_session_llm_key(active_llm)
+saved_account_keys = {"openai": False, "gemini": False, "anthropic": False, "groq": False}
+is_signed_in = bool(st.session_state.get("authenticated") and st.session_state.get("auth_token"))
+if is_signed_in:
+    try:
+        saved_account_keys = api_client.get_saved_api_keys()
+    except api_client.APIClientError:
+        pass
+has_key = bool(session_llm_key) or bool(saved_account_keys.get(provider_id, False))
+target_badge = (
+    f'<span class="po-pill po-pill-ok">Target LLM: {escape(active_llm)} · Key Ready</span>'
     if has_key
-    else '<span class="po-pill po-pill-warn">No Live Key (Simulated LLM Mode)</span>'
+    else f'<span class="po-pill po-pill-warn">Target LLM: {escape(active_llm)} · No Session Key</span>'
 )
 st.markdown(
     f'<div style="margin-bottom:12px;">'
-    f'<span class="po-pill po-pill-accent">Target LLM: {escape(active_llm)}</span>'
-    f'{key_badge}'
+    f'{target_badge}'
     f'<span class="po-pill">Threshold: {float(st.session_state.get("quality_threshold", 70.0)):.0f}</span>'
     f'<span class="po-pill">Max Iterations: {int(st.session_state.get("max_iterations", 10))}</span>'
     f"</div>",
     unsafe_allow_html=True,
 )
+allow_simulated = False
+if not has_key:
+    st.info(
+        f"No API key found for **{active_llm}**. Add your own key in **API Status** before optimizing "
+        f"(or enable Simulated Mode below)."
+    )
+    allow_simulated = st.checkbox(
+        "Run in Simulated Mode (heuristic fallback without an LLM API key)",
+        value=False,
+        key="opt_allow_simulated",
+    )
 
 with st.container(border=True):
     st.markdown('<div class="po-card-title">Prompt Editor</div>', unsafe_allow_html=True)
@@ -47,12 +67,11 @@ with st.container(border=True):
             placeholder="e.g., Technical Article Summarizer",
         )
     with meta_c2:
-        llm_options = api_client.LLM_OPTIONS
-        cur_llm = active_llm if active_llm in llm_options else "GPT"
         selected_llm = st.segmented_control(
             "Target LLM",
             options=llm_options,
-            default=cur_llm,
+            default=active_llm,
+            key="opt_target_llm_widget",
         )
         if selected_llm:
             st.session_state["target_llm"] = selected_llm
@@ -165,6 +184,11 @@ if analyze_clicked:
 if optimize_clicked:
     if not st.session_state["prompt"].strip():
         st.warning("Please enter a prompt before clicking Optimize.")
+    elif not has_key and not allow_simulated:
+        st.warning(
+            f"Please add your **{active_llm}** API key in **API Status** before optimizing, "
+            f"or check 'Run in Simulated Mode' above."
+        )
     else:
         effective_prompt = _compose_effective_prompt(
             st.session_state["prompt"],

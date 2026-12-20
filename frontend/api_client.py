@@ -23,6 +23,21 @@ PROVIDER_ENV_MAP = {
     "Claude": "ANTHROPIC_API_KEY",
     "Llama": "GROQ_API_KEY",
 }
+PROVIDER_KEY_MAP = {
+    "GPT": "openai",
+    "Gemini": "gemini",
+    "Claude": "anthropic",
+    "Llama": "groq",
+}
+
+
+def get_session_llm_key(llm_label: str) -> Optional[str]:
+    key_name = PROVIDER_KEY_MAP.get(llm_label, (llm_label or "").lower())
+    try:
+        val = st.session_state.get("session_api_keys", {}).get(key_name, "")
+        return val.strip() if val and val.strip() else None
+    except Exception:
+        return None
 
 
 def resolve_model_name(llm_label: str) -> str:
@@ -239,7 +254,9 @@ def optimize_prompt(
     }
     if prompt_id is not None:
         payload["prompt_id"] = int(prompt_id)
-    return _request("POST", "/optimize", json=payload)
+    session_key = get_session_llm_key(model_name)
+    headers = {"X-LLM-API-Key": session_key} if session_key else None
+    return _request("POST", "/optimize", json=payload, headers=headers)
 
 
 def generate_response(
@@ -263,7 +280,9 @@ def generate_response(
         "is_optimized": bool(is_optimized),
     }
     t0 = time.perf_counter()
-    data = _request("POST", "/generate", json=payload)
+    session_key = api_key or get_session_llm_key(model_name)
+    headers = {"X-LLM-API-Key": session_key} if session_key else None
+    data = _request("POST", "/generate", json=payload, headers=headers)
     data["latency_s"] = round(time.perf_counter() - t0, 3)
     return data
 
@@ -432,3 +451,34 @@ def delete_history_records(prompt_ids: List[int]) -> int:
     if hasattr(get_history, "clear"):
         get_history.clear()
     return deleted
+
+
+def get_saved_api_keys() -> Dict[str, bool]:
+    """GET /users/api-keys -> boolean map of providers saved encrypted on the signed-in account."""
+    if USE_MOCKS:
+        return {"openai": False, "gemini": False, "anthropic": False, "groq": False}
+    try:
+        if not st.session_state.get("authenticated") or not st.session_state.get("auth_token"):
+            return {"openai": False, "gemini": False, "anthropic": False, "groq": False}
+    except Exception:
+        return {"openai": False, "gemini": False, "anthropic": False, "groq": False}
+    data = _request("GET", "/users/api-keys")
+    if isinstance(data, dict):
+        return {k: bool(v) for k, v in data.items()}
+    return {"openai": False, "gemini": False, "anthropic": False, "groq": False}
+
+
+def save_user_api_key(provider: str, api_key: str) -> Dict[str, Any]:
+    """PUT /users/api-keys/{provider} -> encrypt and save API key on signed-in account."""
+    p = (provider or "").strip().lower()
+    if USE_MOCKS:
+        return {"provider": p, "saved": True}
+    return _request("PUT", f"/users/api-keys/{p}", json={"api_key": api_key.strip()})
+
+
+def delete_user_api_key(provider: str) -> Dict[str, Any]:
+    """DELETE /users/api-keys/{provider} -> remove saved API key from signed-in account."""
+    p = (provider or "").strip().lower()
+    if USE_MOCKS:
+        return {"provider": p, "deleted": True}
+    return _request("DELETE", f"/users/api-keys/{p}")

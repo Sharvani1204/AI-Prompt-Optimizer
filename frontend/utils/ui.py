@@ -917,6 +917,7 @@ def init_session_state() -> None:
         "selected_run_id": None,
         "selected_history_id": None,
         "comparison_results": [],
+        "session_api_keys": {"openai": "", "gemini": "", "anthropic": "", "groq": ""},
         "original_generation": None,
         "optimized_generation": None,
         "evaluation": None,
@@ -1083,6 +1084,7 @@ def render_sidebar() -> None:
                 st.session_state["authenticated"] = False
                 st.session_state["user"] = None
                 st.session_state["auth_token"] = None
+                st.session_state["session_api_keys"] = {"openai": "", "gemini": "", "anthropic": "", "groq": ""}
                 for k in (
                     "prompt_name", "prompt", "examples", "analysis", "optimization",
                     "session_runs", "history_rows", "cmp_prompt_scores", "api_console_last",
