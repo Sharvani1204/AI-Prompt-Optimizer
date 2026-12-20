@@ -14,6 +14,7 @@ from .models import (
     FeedbackRecord,
     UserRecord,
     SessionRecord,
+    UserApiKeyRecord,
 )
 
 DEFAULT_SESSION_TTL_HOURS = 24 * 7
@@ -233,3 +234,67 @@ def change_user_password(user_id: int, current_password: str, new_password: str)
         user.password_hash = hash_password(new_password)
         db.commit()
         return True
+
+
+SUPPORTED_API_KEY_PROVIDERS = ("openai", "gemini", "anthropic", "groq")
+
+
+def get_user_api_key_status(user_id: int) -> Dict[str, bool]:
+    """Return boolean map of which providers have an encrypted key saved for user_id."""
+    init_db()
+    with SessionLocal() as db:
+        rows = (
+            db.query(UserApiKeyRecord.provider)
+            .filter(UserApiKeyRecord.user_id == user_id)
+            .all()
+        )
+        saved = {r[0] for r in rows}
+        return {p: (p in saved) for p in SUPPORTED_API_KEY_PROVIDERS}
+
+
+def get_user_encrypted_api_key(user_id: int, provider: str) -> Optional[str]:
+    """Return the stored encrypted_key ciphertext for (user_id, provider), or None."""
+    init_db()
+    with SessionLocal() as db:
+        row = (
+            db.query(UserApiKeyRecord.encrypted_key)
+            .filter(UserApiKeyRecord.user_id == user_id, UserApiKeyRecord.provider == provider)
+            .first()
+        )
+        return row[0] if row else None
+
+
+def upsert_user_api_key(user_id: int, provider: str, encrypted_key: str) -> None:
+    """Insert or update the encrypted API key for (user_id, provider)."""
+    init_db()
+    with SessionLocal() as db:
+        rec = (
+            db.query(UserApiKeyRecord)
+            .filter(UserApiKeyRecord.user_id == user_id, UserApiKeyRecord.provider == provider)
+            .first()
+        )
+        if rec is None:
+            rec = UserApiKeyRecord(
+                user_id=user_id,
+                provider=provider,
+                encrypted_key=encrypted_key,
+                updated_at=datetime.utcnow(),
+            )
+            db.add(rec)
+        else:
+            rec.encrypted_key = encrypted_key
+            rec.updated_at = datetime.utcnow()
+        db.commit()
+
+
+def delete_user_api_key(user_id: int, provider: str) -> bool:
+    """Delete the saved encrypted API key for (user_id, provider)."""
+    init_db()
+    with SessionLocal() as db:
+        deleted = (
+            db.query(UserApiKeyRecord)
+            .filter(UserApiKeyRecord.user_id == user_id, UserApiKeyRecord.provider == provider)
+            .delete()
+        )
+        db.commit()
+        return deleted > 0

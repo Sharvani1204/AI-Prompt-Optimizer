@@ -106,20 +106,18 @@ with st.container(border=True):
         default=[default_llm] if default_llm in all_llms else ["GPT"],
     )
 
-    # Show provider execution mode transparently from backend /health
-    provider_status = api_client.get_provider_status(api_client.get_base_url())
-    provider_key_map = {"GPT": "openai", "Gemini": "gemini", "Claude": "anthropic", "Llama": "groq"}
+    # Show provider execution mode from browser session_api_keys (pure BYOK)
     mode_badges = []
     for llm in all_llms:
-        is_live = bool(provider_status.get(provider_key_map.get(llm, ""), False))
+        is_live = bool(api_client.get_session_llm_key(llm))
         if is_live:
-            mode_badges.append(f'<span class="po-pill po-pill-ok">{llm}: Live API Connected</span>')
+            mode_badges.append(f'<span class="po-pill po-pill-ok">{llm}: Connected (Session Key)</span>')
         else:
-            mode_badges.append(f'<span class="po-pill po-pill-warn">{llm}: Simulated Fallback</span>')
+            mode_badges.append(f'<span class="po-pill po-pill-warn">{llm}: Simulated</span>')
     st.markdown("".join(mode_badges), unsafe_allow_html=True)
     st.caption(
-        "Live provider calls are routed through backend/providers/ using backend .env keys; "
-        "unconfigured providers use simulated fallback responses."
+        "Live provider calls use your session-only API keys entered in API Status (sent via X-LLM-API-Key header); "
+        "providers without a session key use simulated fallback responses."
     )
 
     run_cmp_col, score_col = st.columns([1.4, 1.4])
@@ -165,20 +163,19 @@ if run_clicked:
 
                 for llm in selected_llms:
                     model_id = api_client.resolve_model_name(llm)
-                    env_var = api_client.PROVIDER_ENV_MAP.get(llm, "")
-                    session_key = st.session_state.get("api_keys", {}).get(env_var, "") or None
+                    session_key = api_client.get_session_llm_key(llm)
 
                     gen_orig = api_client.generate_response(
                         prompt=orig_prompt,
-                        model_name=model_id,
+                        model_name=llm,
                         is_optimized=False,
-                        api_key=session_key if llm == "GPT" else None,
+                        api_key=session_key,
                     )
                     gen_opt = api_client.generate_response(
                         prompt=opt_prompt,
-                        model_name=model_id,
+                        model_name=llm,
                         is_optimized=True,
-                        api_key=session_key if llm == "GPT" else None,
+                        api_key=session_key,
                     )
                     ev = api_client.evaluate_responses(
                         original_response=gen_orig.get("response_text", ""),
@@ -187,12 +184,12 @@ if run_clicked:
                         prompt_id=active_prompt_id,
                     )
 
-                    is_live = llm == "GPT" and bool(session_key)
+                    is_live = bool(session_key) and not bool(gen_opt.get("is_simulated", False))
                     results.append(
                         {
                             "llm": llm,
                             "model_name": model_id,
-                            "mode": "Live API" if is_live else "Simulated Fallback",
+                            "mode": "Connected (Session Key)" if is_live else "Simulated",
                             "original_response": gen_orig.get("response_text", ""),
                             "optimized_response": gen_opt.get("response_text", ""),
                             "overall_score": ev.get("overall_score"),

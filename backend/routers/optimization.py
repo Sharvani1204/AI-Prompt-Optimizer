@@ -1,11 +1,12 @@
 import logging
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 import database as db
 from database.models import PromptRecord
 from optimization.analysis import analyze_prompt, calculate_prompt_score, detect_weaknesses
 from optimization.evaluation import evaluate_response
 from optimization.refinement import HybridPromptOptimizer
+from backend.crypto import decrypt_secret
 from backend.providers import get_provider
 from backend.schemas import (
     AnalyzeRequest,
@@ -24,6 +25,28 @@ from backend.services import generate_llm_response_with_meta
 
 logger = logging.getLogger("PromptOpt.Optimization")
 router = APIRouter(tags=["Prompt Optimization"])
+
+
+def _resolve_provider_key(provider_name: str, header_key: Optional[str], current_user) -> Optional[str]:
+    """Use X-LLM-API-Key header if provided; else decrypt user's saved DB key in memory."""
+    if header_key and header_key.strip():
+        return header_key.strip()
+    if current_user is not None:
+        encrypted = db.get_user_encrypted_api_key(current_user.id, provider_name)
+        if encrypted:
+            return decrypt_secret(encrypted)
+    return None
+
+
+def _model_to_provider_name(model_name: str) -> str:
+    low = (model_name or "").lower()
+    if "gemini" in low:
+        return "gemini"
+    if "claude" in low or "anthropic" in low:
+        return "anthropic"
+    if "llama" in low or "groq" in low:
+        return "groq"
+    return "openai"
 
 
 def _verify_prompt_ownership(prompt_id: int, current_user) -> PromptRecord:
@@ -91,7 +114,11 @@ def analyze_endpoint(request: AnalyzeRequest, current_user=Depends(get_optional_
 
 
 @router.post("/optimize", response_model=OptimizeResponse, tags=["Prompt Optimization"])
-def optimize_endpoint(request: OptimizeRequest, current_user=Depends(get_optional_user)):
+def optimize_endpoint(
+    request: OptimizeRequest,
+    current_user=Depends(get_optional_user),
+    x_llm_api_key: Optional[str] = Header(default=None, alias="X-LLM-API-Key"),
+):
     try:
         prompt_id: Optional[int] = request.prompt_id
         if prompt_id is not None:
@@ -107,13 +134,15 @@ def optimize_endpoint(request: OptimizeRequest, current_user=Depends(get_optiona
             "groq": "llama-3.1-8b-instant",
         }
         target_model = request.model_name or provider_defaults.get((request.provider or "gemini").lower(), "gemini-3.5-flash-lite")
-        provider = get_provider(target_model)
+        provider_name = _model_to_provider_name(target_model)
+        per_request_key = _resolve_provider_key(provider_name, x_llm_api_key, current_user)
+        provider = get_provider(target_model, api_key=per_request_key)
         llm_rewriter_used = provider.is_configured()
 
         def _llm_provider_fn(meta_prompt: str) -> str:
             res = provider.generate(meta_prompt, model_name=target_model)
             if res.error:
-                raise RuntimeError(res.error)
+                raise HTTPException(status_code=502, detail=res.error)
             return res.text
 
         optimizer = HybridPromptOptimizer(
@@ -175,13 +204,17 @@ def generate_endpoint(
     request: GenerateRequest,
     http_request: Request,
     current_user=Depends(get_optional_user),
+    x_llm_api_key: Optional[str] = Header(default=None, alias="X-LLM-API-Key"),
 ):
     enforce_guest_rate_limit(http_request, is_authenticated=bool(current_user))
     try:
+        provider_name = _model_to_provider_name(request.model_name)
+        per_request_key = _resolve_provider_key(provider_name, x_llm_api_key, current_user)
         res = generate_llm_response_with_meta(
             prompt=request.prompt,
             model_name=request.model_name,
             is_optimized=request.is_optimized,
+            api_key=per_request_key,
         )
         if res.error:
             raise HTTPException(status_code=502, detail=res.error)

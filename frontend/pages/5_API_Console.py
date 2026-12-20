@@ -4,12 +4,12 @@ from utils.ui import render_header
 import api_client
 
 render_header(
-    "API Console",
-    "Configure backend URL, manage provider & custom session API keys, and inspect persistence status.",
+    "API Status",
+    "Configure backend URL, manage session-only BYOK provider API keys, and inspect persistence status.",
     icon_name="terminal-square",
 )
 
-# 1. Top: API Configuration & Provider Keys
+# 1. Top: API Configuration & Provider Keys (Pure BYOK session model)
 with st.container(border=True):
     st.markdown('<div class="po-card-title">API Configuration & Provider Keys</div>', unsafe_allow_html=True)
     s = st.session_state.setdefault("settings", {})
@@ -18,21 +18,74 @@ with st.container(border=True):
         value=str(s.get("api_base_url", api_client.DEFAULT_BASE_URL)),
     )
 
-    for label, env_var in [
-        ("OpenAI (GPT)", "OPENAI_API_KEY"),
-        ("Google (Gemini)", "GEMINI_API_KEY"),
-        ("Anthropic (Claude)", "ANTHROPIC_API_KEY"),
-        ("Groq / Meta (Llama)", "GROQ_API_KEY"),
+    is_signed_in = bool(st.session_state.get("authenticated") and st.session_state.get("auth_token"))
+    saved_account_keys = {"openai": False, "gemini": False, "anthropic": False, "groq": False}
+    if is_signed_in:
+        try:
+            saved_account_keys = api_client.get_saved_api_keys()
+        except api_client.APIClientError:
+            pass
+
+    def _clear_provider_key(pid: str, widget_key: str) -> None:
+        st.session_state.setdefault(
+            "session_api_keys", {"openai": "", "gemini": "", "anthropic": "", "groq": ""}
+        )[pid] = ""
+        st.session_state[widget_key] = ""
+
+    session_keys = st.session_state.setdefault(
+        "session_api_keys", {"openai": "", "gemini": "", "anthropic": "", "groq": ""}
+    )
+    for label, provider_id in [
+        ("OpenAI (GPT)", "openai"),
+        ("Google (Gemini)", "gemini"),
+        ("Anthropic (Claude)", "anthropic"),
+        ("Groq / Meta (Llama)", "groq"),
     ]:
-        has_key = bool(st.session_state.get("api_keys", {}).get(env_var) or os.environ.get(env_var))
-        pill = '<span class="po-pill po-pill-ok">Configured</span>' if has_key else '<span class="po-pill po-pill-warn">Simulated</span>'
-        c1, c2, c3 = st.columns([1.2, 2.0, 0.8])
+        input_key = f"console_ov_{provider_id}"
+        has_session = bool(session_keys.get(provider_id, "").strip())
+        has_account = bool(saved_account_keys.get(provider_id, False))
+        if is_signed_in and has_account:
+            pill = '<span class="po-pill po-pill-ok">Saved to Account</span>'
+        elif has_session:
+            pill = '<span class="po-pill po-pill-ok">Session Key Active (clears on exit)</span>'
+        else:
+            pill = '<span class="po-pill po-pill-warn">Simulated</span>'
+
+        c1, c2, c3, c4 = st.columns([1.3, 1.8, 0.55, 0.55])
         c1.markdown(f"**{label}**<br>{pill}", unsafe_allow_html=True)
-        val = c2.text_input(f"Session Override ({env_var})", value="", type="password", placeholder="Enter key...", key=f"console_ov_{env_var}")
-        if val.strip():
-            st.session_state.setdefault("api_keys", {})[env_var] = val.strip()
-        if c3.button("Clear", key=f"console_clr_{env_var}", use_container_width=True):
-            st.session_state.setdefault("api_keys", {})[env_var] = os.environ.get(env_var, "")
+        entered_val = c2.text_input(
+            f"API Key ({provider_id})",
+            value=session_keys.get(provider_id, ""),
+            type="password",
+            placeholder="Saved on account (enter to replace)" if (is_signed_in and has_account) else "Enter key...",
+            key=input_key,
+        )
+        c3.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
+        if c3.button("Save", key=f"console_save_{provider_id}", type="primary", use_container_width=True):
+            cleaned = (entered_val or "").strip()
+            if not cleaned:
+                st.warning(f"Enter an API key for {label} before clicking Save.")
+            elif is_signed_in:
+                try:
+                    api_client.save_user_api_key(provider_id, cleaned)
+                    session_keys[provider_id] = cleaned
+                    st.toast(f"Saved {label} key encrypted to your account.")
+                    st.rerun()
+                except api_client.APIClientError as err:
+                    st.error(f"Could not save key: {err}")
+            else:
+                session_keys[provider_id] = cleaned
+                st.toast(f"{label} session key active (clears on exit).")
+                st.rerun()
+        c4.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
+        if c4.button("Clear", key=f"console_clr_{provider_id}", use_container_width=True):
+            if is_signed_in:
+                try:
+                    api_client.delete_user_api_key(provider_id)
+                except api_client.APIClientError as err:
+                    st.error(f"Could not delete saved key: {err}")
+            _clear_provider_key(provider_id, input_key)
+            st.toast(f"Cleared {label} key.")
             st.rerun()
 
 # 2. Top: Add an API Key
@@ -76,9 +129,15 @@ with b1:
 with b2:
     with st.container(border=True):
         st.markdown('<div class="po-card-title">Provider Key Status (Secrets Hidden)</div>', unsafe_allow_html=True)
-        for pname, env_k in [("GPT (OpenAI)", "OPENAI_API_KEY"), ("Gemini (Google)", "GEMINI_API_KEY"), ("Claude (Anthropic)", "ANTHROPIC_API_KEY"), ("Llama (Groq)", "GROQ_API_KEY")]:
-            is_set = bool(st.session_state.get("api_keys", {}).get(env_k) or os.environ.get(env_k))
-            p_html = '<span class="po-pill po-pill-ok">Set</span>' if is_set else '<span class="po-pill po-pill-warn">Not Set (Simulated)</span>'
+        for pname, pid in [("GPT (OpenAI)", "openai"), ("Gemini (Google)", "gemini"), ("Claude (Anthropic)", "anthropic"), ("Llama (Groq)", "groq")]:
+            is_account = is_signed_in and bool(saved_account_keys.get(pid, False))
+            is_sess = bool(session_keys.get(pid, "").strip())
+            if is_account:
+                p_html = '<span class="po-pill po-pill-ok">Saved to Account</span>'
+            elif is_sess:
+                p_html = '<span class="po-pill po-pill-ok">Session Key Active</span>'
+            else:
+                p_html = '<span class="po-pill po-pill-warn">Simulated</span>'
             st.markdown(f"{pname}: {p_html}", unsafe_allow_html=True)
 
 with b3:

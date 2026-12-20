@@ -9,7 +9,7 @@ class GroqProvider(BaseLLMProvider):
     provider_name = "groq"
 
     def __init__(self, api_key: Optional[str] = None, timeout: float = 20.0):
-        super().__init__(api_key=api_key or os.environ.get("GROQ_API_KEY"), timeout=timeout)
+        super().__init__(api_key=api_key, timeout=timeout)
 
     def is_configured(self) -> bool:
         return bool(self.api_key and self.api_key.strip())
