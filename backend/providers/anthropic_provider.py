@@ -1,0 +1,69 @@
+import os
+import time
+from typing import Optional
+import requests
+from .base import BaseLLMProvider, ProviderResult
+
+
+class AnthropicProvider(BaseLLMProvider):
+    provider_name = "anthropic"
+
+    def __init__(self, api_key: Optional[str] = None, timeout: float = 20.0):
+        super().__init__(api_key=api_key or os.environ.get("ANTHROPIC_API_KEY"), timeout=timeout)
+
+    def is_configured(self) -> bool:
+        return bool(self.api_key and self.api_key.strip())
+
+    def generate(self, prompt: str, model_name: str = "claude-3.5-sonnet", max_tokens: int = 800, temperature: float = 0.7) -> ProviderResult:
+        if not self.is_configured():
+            return ProviderResult(
+                provider=self.provider_name,
+                model_name=model_name,
+                text="",
+                error="ANTHROPIC_API_KEY is not configured.",
+            )
+        t0 = time.perf_counter()
+        try:
+            resp = requests.post(
+                "https://api.anthropic.com/v1/messages",
+                headers={
+                    "x-api-key": self.api_key,
+                    "anthropic-version": "2023-06-01",
+                    "content-type": "application/json",
+                },
+                json={
+                    "model": model_name,
+                    "max_tokens": max_tokens,
+                    "temperature": temperature,
+                    "messages": [{"role": "user", "content": prompt}],
+                },
+                timeout=self.timeout,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            elapsed = (time.perf_counter() - t0) * 1000.0
+            blocks = data.get("content") or []
+            text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+            usage = data.get("usage") or {}
+            in_tok = usage.get("input_tokens")
+            out_tok = usage.get("output_tokens")
+            tot_tok = (in_tok + out_tok) if (in_tok is not None and out_tok is not None) else None
+            return ProviderResult(
+                provider=self.provider_name,
+                model_name=model_name,
+                text=text,
+                is_simulated=False,
+                prompt_tokens=in_tok,
+                completion_tokens=out_tok,
+                total_tokens=tot_tok,
+                latency_ms=round(elapsed, 2),
+            )
+        except Exception as exc:
+            elapsed = (time.perf_counter() - t0) * 1000.0
+            return ProviderResult(
+                provider=self.provider_name,
+                model_name=model_name,
+                text="",
+                latency_ms=round(elapsed, 2),
+                error=f"Anthropic request failed: {exc}",
+            )
