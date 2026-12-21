@@ -124,7 +124,11 @@ def rewrite_prompt_candidates(
         'Return ONLY a valid JSON array of 2 objects, each with keys "prompt" and "rationale".'
     )
 
-    raw = provider_fn(meta_prompt)
+    try:
+        raw = provider_fn(meta_prompt)
+    except (RuntimeError, TimeoutError, ConnectionError) as exc:
+        logger.warning(f"LLM rewriter provider call failed: {type(exc).__name__}")
+        return []
     try:
         parsed = _parse_json_candidates(raw or "")
         items = None

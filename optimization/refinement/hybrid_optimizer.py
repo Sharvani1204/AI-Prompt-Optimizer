@@ -154,6 +154,28 @@ class HybridPromptOptimizer:
             final_source = origin_source
 
         raw_score = float(evaluator_fn(raw_final))
+
+        # Provider-aware preference: if a valid LLM candidate is within 2.0 points of the top score, prefer it
+        if llm_candidates and final_source != "llm":
+            best_llm_prompt: Optional[str] = None
+            best_llm_score = -float("inf")
+            for lc in llm_candidates:
+                cand_txt = (lc.prompt or "").strip()
+                if not cand_txt:
+                    continue
+                try:
+                    sc = float(evaluator_fn(cand_txt))
+                except Exception:
+                    continue
+                if sc > best_llm_score:
+                    best_llm_score = sc
+                    best_llm_prompt = cand_txt
+            if best_llm_prompt is not None and best_llm_score >= (raw_score - 2.0):
+                raw_final = best_llm_prompt
+                raw_score = best_llm_score
+                final_source = "llm"
+                origin_source = "llm"
+
         dedup_final = _deduplicate_lines(raw_final)
         dedup_score = float(evaluator_fn(dedup_final)) if dedup_final != raw_final else raw_score
 

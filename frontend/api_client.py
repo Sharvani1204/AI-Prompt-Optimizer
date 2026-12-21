@@ -14,8 +14,8 @@ LLM_OPTIONS = ["GPT", "Gemini", "Claude", "Llama"]
 MODEL_NAME_MAP = {
     "GPT": "gpt-4o",
     "Gemini": "gemini-3.5-flash-lite",
-    "Claude": "claude-3.5-sonnet",
-    "Llama": "llama-3",
+    "Claude": "claude-sonnet-5",
+    "Llama": "openai/gpt-oss-20b",
 }
 PROVIDER_ENV_MAP = {
     "GPT": "OPENAI_API_KEY",
@@ -528,3 +528,14 @@ def reveal_user_api_key(provider: str) -> Optional[str]:
         return None
     data = _request("POST", f"/users/api-keys/{p}/reveal")
     return data.get("api_key") if isinstance(data, dict) else None
+
+
+def test_user_api_key(provider: str, api_key: Optional[str] = None) -> Dict[str, Any]:
+    """POST /users/api-keys/{provider}/test -> lightweight authenticated provider validation."""
+    p = (provider or "").strip().lower()
+    if USE_MOCKS:
+        return {"provider": p, "status": "CONNECTED", "message": "Connection verified successfully."}
+    payload: Dict[str, Any] = {}
+    if api_key and api_key.strip():
+        payload["api_key"] = api_key.strip()
+    return _request("POST", f"/users/api-keys/{p}/test", json=payload)

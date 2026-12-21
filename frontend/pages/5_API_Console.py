@@ -187,8 +187,18 @@ def _mask_local(key: str) -> str:
     return f"{k[:4]}••••••••{k[-4:]}"
 
 
-def _test_provider_key(label: str, api_key: str | None) -> tuple[bool, str]:
-    """Safely validate a key using the existing backend /generate endpoint."""
+def _test_provider_key(label: str, api_key: str | None, provider_id: str = "") -> tuple[bool, str]:
+    """Validate a key via /users/api-keys/{provider}/test when signed in, or /generate in Guest Mode."""
+    if is_signed_in and provider_id:
+        try:
+            res = api_client.test_user_api_key(provider_id, api_key=api_key)
+            if isinstance(res, dict) and res.get("status") == "CONNECTED":
+                return True, str(res.get("message") or "Connection verified successfully.")
+            msg = str(res.get("message") or "Unable to validate connection with the provider.") if isinstance(res, dict) else "Validation failed."
+            return False, msg
+        except api_client.APIClientError as exc:
+            return False, str(exc)
+
     try:
         res = api_client.generate_response(
             prompt="Reply with OK.",
@@ -276,26 +286,27 @@ for row_start in range(0, len(PROVIDERS), 2):
                 )
 
                 if not connected:
-                    key_val = st.text_input(
-                        f"{name} API Key",
-                        type="password",
-                        placeholder=prov["placeholder"],
-                        key=f"conn_input_{pid}",
-                        label_visibility="collapsed",
-                    )
-                    if st.button(
-                        "Connect Provider",
-                        key=f"conn_btn_{pid}",
-                        type="primary",
-                        use_container_width=True,
-                    ):
+                    with st.form(f"conn_form_{pid}", clear_on_submit=False, border=False):
+                        key_val = st.text_input(
+                            f"{name} API Key",
+                            type="password",
+                            placeholder=prov["placeholder"],
+                            key=f"conn_input_{pid}",
+                            label_visibility="collapsed",
+                        )
+                        submitted = st.form_submit_button(
+                            "Connect Provider",
+                            type="primary",
+                            use_container_width=True,
+                        )
+                    if submitted:
                         cleaned = (key_val or "").strip()
                         if not cleaned:
                             error_map[pid] = "Please enter an API key before connecting."
                             st.rerun()
                         else:
                             with st.spinner(f"Validating {name} API key..."):
-                                ok, msg = _test_provider_key(label, cleaned)
+                                ok, msg = _test_provider_key(label, cleaned, provider_id=pid)
                             if ok:
                                 if is_signed_in:
                                     try:
@@ -335,7 +346,7 @@ for row_start in range(0, len(PROVIDERS), 2):
                     if b1.button("Test Connection", key=f"test_btn_{pid}", use_container_width=True):
                         with st.spinner(f"Testing {name}..."):
                             test_key = session_keys.get(pid, "").strip() or None
-                            ok, msg = _test_provider_key(label, test_key)
+                            ok, msg = _test_provider_key(label, test_key, provider_id=pid)
                         if ok:
                             verified_map[pid] = True
                             error_map.pop(pid, None)
@@ -369,7 +380,7 @@ for row_start in range(0, len(PROVIDERS), 2):
                                 error_map[pid] = "Enter a new API key before saving."
                                 st.rerun()
                             with st.spinner(f"Validating new {name} key..."):
-                                ok, msg = _test_provider_key(label, cleaned)
+                                ok, msg = _test_provider_key(label, cleaned, provider_id=pid)
                             if ok:
                                 if is_signed_in:
                                     try:

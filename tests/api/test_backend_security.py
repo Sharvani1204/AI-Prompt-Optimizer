@@ -26,7 +26,7 @@ def test_hybrid_optimizer_reports_below_70_honestly():
         res = opt.optimize("Explain AI.")
     assert res["optimization_required"] is True
     assert res["threshold_met"] is False
-    assert "remains below quality threshold" in res["status_message"]
+    assert "has not exceeded quality threshold" in res["status_message"]
 
 
 def test_simulated_vs_live_provider_distinction():

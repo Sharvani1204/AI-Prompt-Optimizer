@@ -17,7 +17,7 @@ class AnthropicProvider(BaseLLMProvider):
     def generate(
         self,
         prompt: str,
-        model_name: str = "claude-3.5-sonnet",
+        model_name: str = "claude-sonnet-5",
         max_tokens: int = 800,
         temperature: float = 0.7,
         response_mime_type: Optional[str] = None,
@@ -31,6 +31,13 @@ class AnthropicProvider(BaseLLMProvider):
             )
         t0 = time.perf_counter()
         try:
+            payload: dict = {
+                "model": model_name,
+                "max_tokens": max_tokens,
+                "messages": [{"role": "user", "content": prompt}],
+            }
+            if not (model_name or "").strip().lower().startswith("claude-sonnet-5"):
+                payload["temperature"] = temperature
             resp = requests.post(
                 "https://api.anthropic.com/v1/messages",
                 headers={
@@ -38,12 +45,7 @@ class AnthropicProvider(BaseLLMProvider):
                     "anthropic-version": "2023-06-01",
                     "content-type": "application/json",
                 },
-                json={
-                    "model": model_name,
-                    "max_tokens": max_tokens,
-                    "temperature": temperature,
-                    "messages": [{"role": "user", "content": prompt}],
-                },
+                json=payload,
                 timeout=self.timeout,
             )
             resp.raise_for_status()

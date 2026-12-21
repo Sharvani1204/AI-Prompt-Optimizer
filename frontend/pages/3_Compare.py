@@ -20,12 +20,6 @@ render_header(
     "Compare prompt quality, evaluated response quality, latency, and token metrics across GPT, Gemini, Claude, and Llama.",
     icon_name="git-compare-arrows",
 )
-st.markdown(
-    '<div style="display:flex; gap:10px; margin: 4px 0 14px 0; flex-wrap:wrap;">'
-    '<span class="po-pill po-pill-accent"><strong>3</strong> LLM Comparison &amp; Evaluation</span>'
-    '</div>',
-    unsafe_allow_html=True,
-)
 
 
 def _est_tokens(text: str) -> int:
@@ -111,47 +105,41 @@ with st.container(border=True):
         default=[default_llm] if default_llm in all_llms else ["GPT"],
     )
 
-    # Show provider execution mode from browser session_api_keys (pure BYOK)
+    # Show provider execution mode from account-saved keys (Signed In) + browser session_api_keys (Guest)
+    is_signed_in = bool(st.session_state.get("authenticated") and st.session_state.get("auth_token"))
+    saved_account_keys = {"openai": False, "gemini": False, "anthropic": False, "groq": False}
+    if is_signed_in:
+        try:
+            saved_account_keys = api_client.get_saved_api_keys()
+        except api_client.APIClientError:
+            pass
+
     mode_badges = []
     for llm in all_llms:
-        is_live = bool(api_client.get_session_llm_key(llm))
-        if is_live:
+        pid = api_client.PROVIDER_KEY_MAP.get(llm, llm.lower())
+        has_account = is_signed_in and bool(saved_account_keys.get(pid, False))
+        has_session = bool(api_client.get_session_llm_key(llm))
+        if has_account:
+            mode_badges.append(f'<span class="po-pill po-pill-ok">{llm}: Connected (Account Key)</span>')
+        elif has_session:
             mode_badges.append(f'<span class="po-pill po-pill-ok">{llm}: Connected (Session Key)</span>')
         else:
             mode_badges.append(f'<span class="po-pill po-pill-warn">{llm}: Simulated</span>')
     st.markdown("".join(mode_badges), unsafe_allow_html=True)
     st.caption(
-        "Live provider calls use your session-only API keys entered in API Console (sent via X-LLM-API-Key header); "
-        "providers without a session key use simulated fallback responses."
+        "Signed-in users automatically use their encrypted account-saved API keys; "
+        "Guest Mode uses session-only keys from API Console. Providers without a key use simulated fallback responses."
     )
 
     if len(selected_llms) < 2:
         st.warning("Please select at least 2 models to run a comparison.")
 
-    run_cmp_col, score_col = st.columns([1.4, 1.4])
-    run_clicked = run_cmp_col.button(
+    run_clicked = st.button(
         "Run LLM Comparison",
         type="primary",
         use_container_width=True,
         disabled=len(selected_llms) < 2,
     )
-    analyze_pair_clicked = score_col.button("Compare Prompt Scores", use_container_width=True)
-
-if analyze_pair_clicked:
-    if not orig_prompt.strip() or not opt_prompt.strip():
-        st.warning("Provide both Original and Optimized prompts to score prompt quality.")
-    else:
-        try:
-            orig_a = api_client.analyze_prompt(orig_prompt)
-            opt_a = api_client.analyze_prompt(opt_prompt)
-            st.session_state["cmp_prompt_scores"] = {
-                "original": float(orig_a.get("overall_score", 0.0)),
-                "optimized": float(opt_a.get("overall_score", 0.0)),
-                "orig_grade": orig_a.get("grade", ""),
-                "opt_grade": opt_a.get("grade", ""),
-            }
-        except api_client.APIClientError as err:
-            st.error(str(err))
 
 if run_clicked:
     if not orig_prompt.strip() or not opt_prompt.strip():
@@ -197,12 +185,19 @@ if run_clicked:
                         prompt_id=active_prompt_id,
                     )
 
-                    is_live = bool(session_key) and not bool(gen_opt.get("is_simulated", False))
+                    is_live = not bool(gen_opt.get("is_simulated", False))
+                    pid = api_client.PROVIDER_KEY_MAP.get(llm, llm.lower())
+                    has_account = is_signed_in and bool(saved_account_keys.get(pid, False))
+                    mode_label = (
+                        "Connected (Account Key)"
+                        if (is_live and has_account)
+                        else ("Connected (Session Key)" if is_live else "Simulated")
+                    )
                     results.append(
                         {
                             "llm": llm,
                             "model_name": model_id,
-                            "mode": "Connected (Session Key)" if is_live else "Simulated",
+                            "mode": mode_label,
                             "original_response": gen_orig.get("response_text", ""),
                             "optimized_response": gen_opt.get("response_text", ""),
                             "overall_score": ev.get("overall_score"),
@@ -250,16 +245,24 @@ if not comp_results:
     )
     st.stop()
 
-# Top summary strip: Winner Model, Avg Score Gain, Fastest Model
-winner_rec = max(comp_results, key=lambda r: float(r.get("overall_score") or 0.0))
+# Top summary strip: Winner Model (prefer Connected over Simulated, then higher Gain, then lower Latency)
+def _winner_rank(rec: Dict[str, Any]) -> tuple:
+    score = float(rec.get("overall_score") or 0.0)
+    is_conn = 1 if "Connected" in str(rec.get("mode", "")) else 0
+    gain = float(rec.get("improvement") or 0.0)
+    lat = float(rec.get("latency_opt_s") if rec.get("latency_opt_s") is not None else 9999.0)
+    return (score, is_conn, gain, -lat)
+
+
+winner_rec = max(comp_results, key=_winner_rank)
 gains = [float(r["improvement"]) for r in comp_results if r.get("improvement") is not None]
 avg_gain = (sum(gains) / len(gains)) if gains else 0.0
 timed_recs = [r for r in comp_results if r.get("latency_opt_s") is not None]
 fastest_rec = min(timed_recs, key=lambda r: float(r["latency_opt_s"])) if timed_recs else None
 
 sum1, sum2, sum3 = st.columns(3)
-sum1.metric("Winner Model", f"{winner_rec['llm']} ({winner_rec.get('overall_score', 'N/A')}%)")
-sum2.metric("Avg Score Gain", f"{avg_gain:+.2f}")
+sum1.metric("Winner Model", f"{winner_rec['llm']} ({float(winner_rec.get('overall_score') or 0):.1f} / 100)")
+sum2.metric("Avg Response Gain", f"{avg_gain:+.2f}")
 sum3.metric(
     "Fastest Model",
     f"{fastest_rec['llm']} ({float(fastest_rec['latency_opt_s']):.2f}s)" if fastest_rec else "Unavailable",
@@ -278,12 +281,11 @@ for r in comp_results:
         {
             "Model": f"{r['llm']} ({r['model_name']})",
             "Mode": r["mode"],
-            "Response Score": f"{r['overall_score']}%" if r.get("overall_score") is not None else "N/A",
+            "Response Score": f"{float(r['overall_score']):.1f} / 100" if r.get("overall_score") is not None else "N/A",
             "Gain": f"{float(r['improvement']):+.2f}" if r.get("improvement") is not None else "N/A",
             "Winner": str(r.get("better_response", "N/A")).title(),
             "Latency": lat_str,
             "Tokens": tok_str,
-            "Est. Cost": "N/A",
         }
     )
 
@@ -311,8 +313,8 @@ with chart_c1:
             plot_bgcolor="#FFFFFF",
             paper_bgcolor="#FFFFFF",
             font=dict(family="Inter, sans-serif", color=PALETTE["text_primary"]),
-            margin=dict(l=16, r=16, t=20, b=16),
-            height=280,
+            margin=dict(l=16, r=16, t=20, b=64),
+            height=320,
             yaxis=dict(range=[0, 110], title="Score (0-100)"),
         )
         st.plotly_chart(fig_scores, use_container_width=True)
@@ -338,8 +340,8 @@ with chart_c2:
             plot_bgcolor="#FFFFFF",
             paper_bgcolor="#FFFFFF",
             font=dict(family="Inter, sans-serif", color=PALETTE["text_primary"]),
-            margin=dict(l=16, r=16, t=20, b=16),
-            height=280,
+            margin=dict(l=16, r=16, t=20, b=64),
+            height=320,
             yaxis=dict(range=[0, 110], title="Metric (%)"),
         )
         st.plotly_chart(fig_dims, use_container_width=True)
@@ -352,21 +354,9 @@ for tab, r in zip(tabs, comp_results):
         o_col, p_col = st.columns(2, gap="large")
         with o_col:
             st.markdown("**Original Prompt Response**")
-            st.text_area(
-                "Original Response",
-                value=r.get("original_response", ""),
-                height=220,
-                disabled=True,
-                key=f"cmp_orig_resp_{r['llm']}",
-                label_visibility="collapsed",
-            )
+            with st.container(height=240, border=True):
+                st.markdown(r.get("original_response", "") or "_No response_")
         with p_col:
             st.markdown("**Optimized Prompt Response**")
-            st.text_area(
-                "Optimized Response",
-                value=r.get("optimized_response", ""),
-                height=220,
-                disabled=True,
-                key=f"cmp_opt_resp_{r['llm']}",
-                label_visibility="collapsed",
-            )
+            with st.container(height=240, border=True):
+                st.markdown(r.get("optimized_response", "") or "_No response_")

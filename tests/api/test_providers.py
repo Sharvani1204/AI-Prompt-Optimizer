@@ -5,8 +5,8 @@ from backend.providers import get_provider
 def test_provider_factory_routing():
     assert get_provider("gpt-4o").provider_name == "openai"
     assert get_provider("gemini-1.5-pro").provider_name == "gemini"
-    assert get_provider("claude-3.5-sonnet").provider_name == "anthropic"
-    assert get_provider("llama-3").provider_name == "groq"
+    assert get_provider("claude-sonnet-5").provider_name == "anthropic"
+    assert get_provider("openai/gpt-oss-20b").provider_name == "groq"
 
 
 def test_unconfigured_provider_returns_error_not_simulation():
