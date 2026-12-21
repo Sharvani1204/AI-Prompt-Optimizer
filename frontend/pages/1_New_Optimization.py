@@ -210,15 +210,34 @@ if analyze_clicked:
         )
         with st.spinner("Running 7-dimension prompt analysis..."):
             try:
-                analysis_res = api_client.analyze_prompt(effective_prompt)
+                analysis_res = api_client.analyze_prompt(
+                    effective_prompt,
+                    prompt_name=st.session_state.get("prompt_name", "").strip() or None,
+                )
                 st.session_state["analysis"] = analysis_res
                 st.session_state["prompt"] = effective_prompt if st.session_state.get("include_examples") and st.session_state.get("examples", "").strip() else st.session_state["prompt"]
+                pid_label = api_client.format_prompt_id(analysis_res.get("prompt_id"))
                 st.success(
-                    f"Analysis complete (Prompt #{analysis_res.get('prompt_id')}). "
+                    f"Analysis complete ({pid_label}). "
                     f"Overall Score: {float(analysis_res.get('overall_score', 0.0)):.1f}% ({analysis_res.get('grade', 'N/A')})."
                 )
             except api_client.APIClientError as err:
-                st.error(str(err))
+                err_text = str(err)
+                err_low = err_text.lower()
+                if getattr(err, "status_code", None) == 502:
+                    if "gemini" in err_low and ("503" in err_low or "high demand" in err_low):
+                        st.error(
+                            "Gemini is temporarily experiencing high demand. Your optimization could not be completed. "
+                            "Please try again in a few moments or select another supported model."
+                        )
+                    else:
+                        st.error(
+                            "The selected AI provider failed to complete your optimization. "
+                            "Please verify your API key in API Console or try again in a moment."
+                        )
+                    st.caption(f"Details: {err_text[:200]}")
+                else:
+                    st.error(err_text)
 
 if optimize_clicked:
     if not st.session_state["prompt"].strip():
@@ -273,7 +292,22 @@ if optimize_clicked:
                     f"Score: {float(opt_res.get('original_score', 0.0)):.1f}% → {float(opt_res.get('optimized_score', 0.0)):.1f}%."
                 )
             except api_client.APIClientError as err:
-                st.error(str(err))
+                err_text = str(err)
+                err_low = err_text.lower()
+                if getattr(err, "status_code", None) == 502:
+                    if "gemini" in err_low and ("503" in err_low or "high demand" in err_low):
+                        st.error(
+                            "Gemini is temporarily experiencing high demand. Your optimization could not be completed. "
+                            "Please try again in a few moments or select another supported model."
+                        )
+                    else:
+                        st.error(
+                            "The selected AI provider failed to complete your optimization. "
+                            "Please verify your API key in API Console or try again in a moment."
+                        )
+                    st.caption(f"Details: {err_text[:200]}")
+                else:
+                    st.error(err_text)
 
 # Inline Analysis Results
 analysis = st.session_state.get("analysis")
@@ -288,7 +322,7 @@ if analysis:
         s_col1, s_col2, s_col3 = st.columns([1, 1, 2])
         s_col1.metric("Overall Score", f"{overall_score:.1f}%")
         s_col2.metric("Quality Grade", grade or "N/A")
-        s_col3.metric("Stored Prompt ID", f"PO{analysis.get('prompt_id', 'N/A')}")
+        s_col3.metric("Stored Prompt ID", api_client.format_prompt_id(analysis.get("prompt_id")))
 
         render_verdict_banner(overall_score, threshold, grade=grade)
 
@@ -341,10 +375,24 @@ if session_runs or active_opt:
             adapted_llm = active_opt.get("target_llm", active_llm)
             pid = active_opt.get("prompt_id")
 
+            llm_used_val = active_opt.get("llm_rewriter_used")
+            if llm_used_val is True:
+                llm_rewrite_pill = '<span class="po-pill po-pill-ok">LLM Rewrite: Used — LLM-generated candidate accepted.</span>'
+            elif llm_used_val is False:
+                llm_rewrite_pill = '<span class="po-pill po-pill-warn">LLM Rewrite: Not Used — optimization relied on non-LLM candidates.</span>'
+            else:
+                llm_rewrite_pill = '<span class="po-pill">LLM Rewrite: Status unavailable.</span>'
+
+            final_source = active_opt.get("selected_candidate_source") or "Not available"
+            origin_source = active_opt.get("selected_candidate_origin") or "Not available"
+
             st.markdown(
                 f'<div style="margin: 4px 0 10px 0;">'
                 f'<span class="po-pill po-pill-accent">Pattern: {escape(str(tech))}</span>'
                 f'<span class="po-pill">Target LLM: {escape(str(adapted_llm))}</span>'
+                f'{llm_rewrite_pill}'
+                f'<span class="po-pill">Final Candidate Source: {escape(str(final_source))}</span>'
+                f'<span class="po-pill">Original Candidate Origin: {escape(str(origin_source))}</span>'
                 f'</div>',
                 unsafe_allow_html=True,
             )
@@ -352,7 +400,7 @@ if session_runs or active_opt:
                 st.caption(tech_rationale)
 
             m1, m2, m3, m4 = st.columns(4)
-            m1.metric("Run ID", f"PO{pid}")
+            m1.metric("Run ID", api_client.format_prompt_id(pid))
             m2.metric("Before → After", f"{orig_s:.1f}% → {opt_s:.1f}%", delta=f"{delta_s:+.1f}%")
             m3.metric("Technique", tech)
             m4.metric("Iterations", str(active_opt.get("iterations", 0)))

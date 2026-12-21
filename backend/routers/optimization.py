@@ -8,6 +8,7 @@ from optimization.evaluation import evaluate_response
 from optimization.refinement import HybridPromptOptimizer
 from backend.crypto import decrypt_secret
 from backend.providers import get_provider
+from backend.providers.factory import resolve_model_provider
 from backend.schemas import (
     AnalyzeRequest,
     AnalyzeResponse,
@@ -38,15 +39,36 @@ def _resolve_provider_key(provider_name: str, header_key: Optional[str], current
     return None
 
 
-def _model_to_provider_name(model_name: str) -> str:
-    low = (model_name or "").lower()
-    if "gemini" in low:
-        return "gemini"
-    if "claude" in low or "anthropic" in low:
-        return "anthropic"
-    if "llama" in low or "groq" in low:
-        return "groq"
-    return "openai"
+_PROVIDER_ALIASES = {
+    "gemini": "gemini",
+    "openai": "openai",
+    "gpt": "openai",
+    "anthropic": "anthropic",
+    "claude": "anthropic",
+    "groq": "groq",
+    "llama": "groq",
+}
+
+_PROVIDER_DEFAULTS = {
+    "gemini": "gemini-3.5-flash-lite",
+    "openai": "gpt-4o",
+    "anthropic": "claude-3.5-sonnet",
+    "groq": "llama-3.1-8b-instant",
+}
+
+
+def _normalize_and_validate_provider(provider: str) -> str:
+    norm = _PROVIDER_ALIASES.get((provider or "").strip().lower())
+    if not norm:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported provider '{provider}'. Expected one of: gemini, openai, anthropic, groq.",
+        )
+    return norm
+
+
+def _model_to_provider_name(model_name: str) -> Optional[str]:
+    return resolve_model_provider(model_name)
 
 
 def _verify_prompt_ownership(prompt_id: int, current_user) -> PromptRecord:
@@ -90,16 +112,20 @@ def analyze_endpoint(request: AnalyzeRequest, current_user=Depends(get_optional_
         score_data = calculate_prompt_score(analysis)
         weaknesses = detect_weaknesses(analysis)
 
-        record = db.save_prompt_analysis(
-            prompt_text=request.prompt,
-            analysis=analysis,
-            score_data=score_data,
-            weaknesses=weaknesses,
-            user_id=current_user.id if current_user else None,
-        )
+        prompt_id: Optional[int] = None
+        if current_user is not None:
+            record = db.save_prompt_analysis(
+                prompt_text=request.prompt,
+                analysis=analysis,
+                score_data=score_data,
+                weaknesses=weaknesses,
+                user_id=current_user.id,
+                prompt_name=request.prompt_name,
+            )
+            prompt_id = record.id
 
         return AnalyzeResponse(
-            prompt_id=record.id,
+            prompt_id=prompt_id,
             prompt=request.prompt,
             metrics=analysis["metrics"],
             overall_score=score_data["score"],
@@ -124,23 +150,34 @@ def optimize_endpoint(
         if prompt_id is not None:
             _verify_prompt_ownership(prompt_id, current_user)
 
-        provider_defaults = {
-            "gemini": "gemini-3.5-flash-lite",
-            "gpt": "gpt-4o",
-            "openai": "gpt-4o",
-            "claude": "claude-3.5-sonnet",
-            "anthropic": "claude-3.5-sonnet",
-            "llama": "llama-3.1-8b-instant",
-            "groq": "llama-3.1-8b-instant",
-        }
-        target_model = request.model_name or provider_defaults.get((request.provider or "gemini").lower(), "gemini-3.5-flash-lite")
-        provider_name = _model_to_provider_name(target_model)
+        normalized_provider = _normalize_and_validate_provider(request.provider or "gemini")
+        target_model = (request.model_name or "").strip() or _PROVIDER_DEFAULTS[normalized_provider]
+        model_provider = _model_to_provider_name(target_model)
+        if model_provider is None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unsupported model name '{target_model}'.",
+            )
+        if model_provider != normalized_provider:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Model '{target_model}' ({model_provider}) does not match provider '{normalized_provider}'.",
+            )
+        provider_name = normalized_provider
         per_request_key = _resolve_provider_key(provider_name, x_llm_api_key, current_user)
         provider = get_provider(target_model, api_key=per_request_key)
         llm_rewriter_used = provider.is_configured()
 
         def _llm_provider_fn(meta_prompt: str) -> str:
-            res = provider.generate(meta_prompt, model_name=target_model)
+            if provider_name == "gemini":
+                res = provider.generate(
+                    meta_prompt,
+                    model_name=target_model,
+                    max_tokens=1500,
+                    response_mime_type="application/json",
+                )
+            else:
+                res = provider.generate(meta_prompt, model_name=target_model, max_tokens=1500)
             if res.error:
                 raise HTTPException(status_code=502, detail=res.error)
             return res.text
@@ -186,7 +223,9 @@ def optimize_endpoint(
             optimization_required=opt_result["optimization_required"],
             threshold_met=opt_result["threshold_met"],
             status_message=status_msg,
-            llm_rewriter_used=llm_rewriter_used,
+            llm_rewriter_used=bool(opt_result.get("llm_rewriter_used", False)),
+            selected_candidate_source=str(opt_result.get("selected_candidate_source", "")),
+            selected_candidate_origin=str(opt_result.get("selected_candidate_origin", "")),
             prompting_technique=opt_result.get("prompting_technique", "Zero-Shot"),
             technique_rationale=opt_result.get("technique_rationale", ""),
             target_llm=opt_result.get("target_llm", provider_name.title()),
@@ -212,6 +251,8 @@ def generate_endpoint(
     enforce_guest_rate_limit(http_request, is_authenticated=bool(current_user))
     try:
         provider_name = _model_to_provider_name(request.model_name)
+        if provider_name is None:
+            raise HTTPException(status_code=400, detail=f"Unsupported model name '{request.model_name}'.")
         per_request_key = _resolve_provider_key(provider_name, x_llm_api_key, current_user)
         res = generate_llm_response_with_meta(
             prompt=request.prompt,
@@ -234,6 +275,8 @@ def generate_endpoint(
         )
     except HTTPException:
         raise
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
     except Exception as e:
         logger.error(f"Error in /generate: {e}")
         raise HTTPException(status_code=500, detail=f"LLM Generation failed: {str(e)}")

@@ -26,12 +26,17 @@ def save_prompt_analysis(
     score_data: Dict[str, Any],
     weaknesses: List[str],
     user_id: Optional[int] = None,
+    prompt_name: Optional[str] = None,
 ) -> PromptRecord:
     init_db()
+    cleaned_name = (prompt_name or "").strip() or None
+    if cleaned_name and len(cleaned_name) > 200:
+        cleaned_name = cleaned_name[:200]
     with SessionLocal() as db:
         metrics = analysis.get("metrics", {})
         record = PromptRecord(
             user_id=user_id,
+            prompt_name=cleaned_name,
             prompt_text=prompt_text,
             clarity=metrics.get("clarity", 0.0),
             context=metrics.get("context", 0.0),
@@ -252,20 +257,8 @@ def get_user_api_key_status(user_id: int) -> Dict[str, bool]:
         return {p: (p in saved) for p in SUPPORTED_API_KEY_PROVIDERS}
 
 
-def get_user_encrypted_api_key(user_id: int, provider: str) -> Optional[str]:
-    """Return the stored encrypted_key ciphertext for (user_id, provider), or None."""
-    init_db()
-    with SessionLocal() as db:
-        row = (
-            db.query(UserApiKeyRecord.encrypted_key)
-            .filter(UserApiKeyRecord.user_id == user_id, UserApiKeyRecord.provider == provider)
-            .first()
-        )
-        return row[0] if row else None
-
-
-def upsert_user_api_key(user_id: int, provider: str, encrypted_key: str) -> None:
-    """Insert or update the encrypted API key for (user_id, provider)."""
+def get_user_api_key_record(user_id: int, provider: str) -> Optional[Dict[str, Any]]:
+    """Return metadata + encrypted_key for (user_id, provider), or None."""
     init_db()
     with SessionLocal() as db:
         rec = (
@@ -274,16 +267,60 @@ def upsert_user_api_key(user_id: int, provider: str, encrypted_key: str) -> None
             .first()
         )
         if rec is None:
+            return None
+        return {
+            "encrypted_key": rec.encrypted_key,
+            "is_verified": bool(getattr(rec, "is_verified", False)),
+            "verified_at": rec.verified_at.isoformat() if getattr(rec, "verified_at", None) else None,
+        }
+
+
+def get_user_encrypted_api_key(user_id: int, provider: str) -> Optional[str]:
+    """Return the stored encrypted_key ciphertext for (user_id, provider), or None."""
+    rec = get_user_api_key_record(user_id, provider)
+    return rec["encrypted_key"] if rec else None
+
+
+def set_user_api_key_verification(user_id: int, provider: str, is_verified: bool) -> None:
+    """Update verification status and timestamp for an existing saved key."""
+    init_db()
+    with SessionLocal() as db:
+        rec = (
+            db.query(UserApiKeyRecord)
+            .filter(UserApiKeyRecord.user_id == user_id, UserApiKeyRecord.provider == provider)
+            .first()
+        )
+        if rec is not None:
+            rec.is_verified = bool(is_verified)
+            rec.verified_at = datetime.utcnow() if is_verified else None
+            db.commit()
+
+
+def upsert_user_api_key(user_id: int, provider: str, encrypted_key: str, is_verified: bool = False) -> None:
+    """Insert or update the encrypted API key for (user_id, provider)."""
+    init_db()
+    with SessionLocal() as db:
+        rec = (
+            db.query(UserApiKeyRecord)
+            .filter(UserApiKeyRecord.user_id == user_id, UserApiKeyRecord.provider == provider)
+            .first()
+        )
+        now = datetime.utcnow()
+        if rec is None:
             rec = UserApiKeyRecord(
                 user_id=user_id,
                 provider=provider,
                 encrypted_key=encrypted_key,
-                updated_at=datetime.utcnow(),
+                is_verified=bool(is_verified),
+                verified_at=now if is_verified else None,
+                updated_at=now,
             )
             db.add(rec)
         else:
             rec.encrypted_key = encrypted_key
-            rec.updated_at = datetime.utcnow()
+            rec.is_verified = bool(is_verified)
+            rec.verified_at = now if is_verified else None
+            rec.updated_at = now
         db.commit()
 
 

@@ -1,7 +1,7 @@
 import json
 from datetime import datetime
 from typing import Dict, Any
-from sqlalchemy import Column, Integer, String, Float, Text, DateTime, ForeignKey, UniqueConstraint
+from sqlalchemy import Boolean, Column, Integer, String, Float, Text, DateTime, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import relationship
 from .connection import Base
 
@@ -11,6 +11,7 @@ class PromptRecord(Base):
 
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    prompt_name = Column(String(200), nullable=True)
     prompt_text = Column(Text, nullable=False)
     clarity = Column(Float, default=0.0)
     context = Column(Float, default=0.0)
@@ -32,6 +33,7 @@ class PromptRecord(Base):
         return {
             "id": self.id,
             "user_id": self.user_id,
+            "prompt_name": self.prompt_name,
             "prompt_text": self.prompt_text,
             "metrics": {
                 "clarity": self.clarity,
@@ -178,4 +180,6 @@ class UserApiKeyRecord(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     provider = Column(String(32), nullable=False)
     encrypted_key = Column(Text, nullable=False)
+    is_verified = Column(Boolean, default=False, nullable=False)
+    verified_at = Column(DateTime, nullable=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

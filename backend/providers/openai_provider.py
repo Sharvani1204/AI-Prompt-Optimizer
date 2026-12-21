@@ -13,7 +13,14 @@ class OpenAIProvider(BaseLLMProvider):
     def is_configured(self) -> bool:
         return bool(self.api_key and self.api_key.strip())
 
-    def generate(self, prompt: str, model_name: str = "gpt-4o", max_tokens: int = 800, temperature: float = 0.7) -> ProviderResult:
+    def generate(
+        self,
+        prompt: str,
+        model_name: str = "gpt-4o",
+        max_tokens: int = 800,
+        temperature: float = 0.7,
+        response_mime_type: Optional[str] = None,
+    ) -> ProviderResult:
         if not self.is_configured():
             return ProviderResult(
                 provider=self.provider_name,

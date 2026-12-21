@@ -17,7 +17,14 @@ class GeminiProvider(BaseLLMProvider):
     def is_configured(self) -> bool:
         return bool(self.api_key and self.api_key.strip())
 
-    def generate(self, prompt: str, model_name: str = "gemini-3.5-flash-lite", max_tokens: int = 800, temperature: float = 0.7) -> ProviderResult:
+    def generate(
+        self,
+        prompt: str,
+        model_name: str = "gemini-3.5-flash-lite",
+        max_tokens: int = 800,
+        temperature: float = 0.7,
+        response_mime_type: Optional[str] = None,
+    ) -> ProviderResult:
         if not self.is_configured():
             return ProviderResult(
                 provider=self.provider_name,
@@ -27,13 +34,16 @@ class GeminiProvider(BaseLLMProvider):
             )
         t0 = time.perf_counter()
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
+        generation_config: dict = {"temperature": temperature, "maxOutputTokens": max_tokens}
+        if response_mime_type:
+            generation_config["responseMimeType"] = response_mime_type
         try:
             resp = requests.post(
                 url,
                 params={"key": self.api_key},
                 json={
                     "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"temperature": temperature, "maxOutputTokens": max_tokens},
+                    "generationConfig": generation_config,
                 },
                 timeout=self.timeout,
             )
@@ -53,7 +63,17 @@ class GeminiProvider(BaseLLMProvider):
             text = ""
             if candidates:
                 parts = (candidates[0].get("content") or {}).get("parts") or []
-                text = "".join(p.get("text", "") for p in parts)
+                text = "".join(p.get("text", "") for p in parts if isinstance(p, dict))
+            if not text or not text.strip():
+                err_msg = f"Gemini returned an empty response for model '{model_name}'."
+                logger.warning(err_msg)
+                return ProviderResult(
+                    provider=self.provider_name,
+                    model_name=model_name,
+                    text="",
+                    latency_ms=round(elapsed, 2),
+                    error=err_msg,
+                )
             usage = data.get("usageMetadata") or {}
             return ProviderResult(
                 provider=self.provider_name,

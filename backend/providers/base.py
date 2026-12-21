@@ -30,5 +30,12 @@ class BaseLLMProvider(ABC):
         """Return True if an API key is available."""
 
     @abstractmethod
-    def generate(self, prompt: str, model_name: str, max_tokens: int = 800, temperature: float = 0.7) -> ProviderResult:
+    def generate(
+        self,
+        prompt: str,
+        model_name: str,
+        max_tokens: int = 800,
+        temperature: float = 0.7,
+        response_mime_type: Optional[str] = None,
+    ) -> ProviderResult:
         """Execute a live generation call. Must not silently substitute simulated responses on failure."""

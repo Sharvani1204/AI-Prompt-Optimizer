@@ -1,3 +1,4 @@
+import time
 import streamlit as st
 from utils.ui import lucide_icon, render_header
 import api_client
@@ -150,8 +151,25 @@ session_keys = st.session_state.setdefault(
 )
 verified_map = st.session_state.setdefault("provider_verified_status", {})
 error_map = st.session_state.setdefault("provider_error_msg", {})
+# Auto-clear expired error banners (10s TTL)
+_now_ts = time.time()
+for _ep_pid in list(error_map.keys()):
+    _entry = error_map[_ep_pid]
+    if isinstance(_entry, dict) and _now_ts >= float(_entry.get("expires_at", 0)):
+        error_map.pop(_ep_pid, None)
 update_open = st.session_state.setdefault("provider_update_open", {})
 confirm_disconnect = st.session_state.setdefault("provider_confirm_disconnect", {})
+
+
+def _set_provider_error(pid: str, msg: str, ttl_s: float = 10.0) -> None:
+    error_map[pid] = {"message": msg, "expires_at": time.time() + ttl_s}
+
+
+def _get_provider_error(pid: str) -> str:
+    entry = error_map.get(pid)
+    if isinstance(entry, dict):
+        return str(entry.get("message", ""))
+    return str(entry) if entry else ""
 
 
 def _is_connected(pid: str) -> bool:
@@ -227,8 +245,9 @@ for row_start in range(0, len(PROVIDERS), 2):
         has_account = bool(is_signed_in and saved_account_detail.get(pid, {}).get("configured"))
         has_session = bool(session_keys.get(pid, "").strip())
         connected = has_account or has_session
-        is_verified = bool(verified_map.get(pid, False))
-        err_msg = error_map.get(pid, "")
+        db_verified = bool(saved_account_detail.get(pid, {}).get("is_verified", False)) if has_account else False
+        is_verified = db_verified or bool(verified_map.get(pid, False))
+        err_msg = _get_provider_error(pid)
         configured_model = api_client.resolve_model_name(label)
 
         if err_msg:
