@@ -153,6 +153,7 @@ def optimize_endpoint(
             prompt=request.prompt,
             task=request.task,
             llm_provider_fn=_llm_provider_fn if llm_rewriter_used else None,
+            target_llm=request.provider or target_model,
         )
 
         status_msg = opt_result.get("status_message", "")
@@ -187,6 +188,8 @@ def optimize_endpoint(
             status_message=status_msg,
             llm_rewriter_used=llm_rewriter_used,
             prompting_technique=opt_result.get("prompting_technique", "Zero-Shot"),
+            technique_rationale=opt_result.get("technique_rationale", ""),
+            target_llm=opt_result.get("target_llm", provider_name.title()),
             iterations=opt_result.get("iterations", 0),
             candidates_tested=opt_result.get("candidates_tested", 0),
             optimization_history=opt_result.get("optimization_history", []),
@@ -307,3 +310,13 @@ def history_endpoint(limit: int = 50, current_user=Depends(get_current_user)):
     except Exception as e:
         logger.error(f"Error in /history: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to fetch history: {str(e)}")
+
+
+@router.delete("/history/{prompt_id}", tags=["History"])
+def delete_history_endpoint(prompt_id: int, current_user=Depends(get_current_user)):
+    """Delete a single prompt history record owned by the authenticated user."""
+    _verify_prompt_ownership(prompt_id, current_user)
+    deleted = db.delete_prompt_record(prompt_id=prompt_id, user_id=current_user.id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"History record not found or not authorized.")
+    return {"prompt_id": prompt_id, "deleted": True}

@@ -298,3 +298,19 @@ def delete_user_api_key(user_id: int, provider: str) -> bool:
         )
         db.commit()
         return deleted > 0
+
+
+def delete_prompt_record(prompt_id: int, user_id: int) -> bool:
+    """Delete a PromptRecord owned by user_id (cascades to its child records)."""
+    init_db()
+    with SessionLocal() as db:
+        rec = (
+            db.query(PromptRecord)
+            .filter(PromptRecord.id == prompt_id, PromptRecord.user_id == user_id)
+            .first()
+        )
+        if rec is None:
+            return False
+        db.delete(rec)
+        db.commit()
+        return True

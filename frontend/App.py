@@ -20,6 +20,50 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+
+def _sync_auth_cookie() -> None:
+    """Persist or clear the auth cookie in the browser using Streamlit components."""
+    import streamlit.components.v1 as components
+    set_tok = st.session_state.pop("_set_auth_cookie", None)
+    clear_tok = st.session_state.pop("_clear_auth_cookie", False)
+    if set_tok:
+        components.html(
+            f'<script>document.cookie = "promptopt_token={set_tok}; path=/; max-age=86400; SameSite=Lax";</script>',
+            height=0,
+        )
+    elif clear_tok:
+        components.html(
+            '<script>document.cookie = "promptopt_token=; path=/; max-age=0; SameSite=Lax";</script>',
+            height=0,
+        )
+
+
+def _restore_auth_from_cookie() -> None:
+    """Synchronously restore authenticated user from st.context.cookies BEFORE rendering sidebar."""
+    if st.session_state.get("authenticated") and st.session_state.get("auth_token"):
+        return
+    if st.session_state.get("_auth_cookie_checked"):
+        return
+    st.session_state["_auth_cookie_checked"] = True
+    try:
+        cookie_token = st.context.cookies.get("promptopt_token")
+    except Exception:
+        cookie_token = None
+    if not cookie_token:
+        return
+    try:
+        user = api_client.get_current_user(cookie_token)
+        if user:
+            st.session_state["authenticated"] = True
+            st.session_state["user"] = user
+            st.session_state["auth_token"] = cookie_token
+    except api_client.APIClientError:
+        st.session_state["_clear_auth_cookie"] = True
+
+
+_restore_auth_from_cookie()
+_sync_auth_cookie()
 inject_ui()
 
 
@@ -144,7 +188,7 @@ def render_dashboard() -> None:
             )
             st.caption("Analyze weaknesses and run Hybrid Optimization.")
             if st.button("Optimize Prompt", key="qa_new_opt", type="primary", use_container_width=True):
-                st.session_state["active_view"] = "New Optimization"
+                st.session_state["active_view"] = "Optimization"
                 st.rerun()
     with qa2:
         with st.container(border=True):
@@ -154,7 +198,7 @@ def render_dashboard() -> None:
             )
             st.caption("Benchmark GPT, Gemini, Claude, and Llama responses.")
             if st.button("Compare Models", key="qa_compare", use_container_width=True):
-                st.session_state["active_view"] = "LLM Comparison"
+                st.session_state["active_view"] = "Compare Models"
                 st.rerun()
     with qa3:
         with st.container(border=True):
@@ -192,7 +236,7 @@ def render_dashboard() -> None:
     if not history:
         render_empty_state(
             "No optimization activity yet",
-            "Create your first prompt analysis or optimization run from the New Optimization module.",
+            "Create your first prompt analysis or optimization run from the Optimization module.",
             icon_name="wand-sparkles",
         )
         return
@@ -244,7 +288,7 @@ def render_dashboard() -> None:
                 if opts:
                     if st.button("View Run", key=f"dash_view_run_{prompt_id}_{idx}", use_container_width=True):
                         st.session_state["selected_run_id"] = prompt_id
-                        st.session_state["active_view"] = "Optimization Runs"
+                        st.session_state["active_view"] = "Optimization"
                         st.rerun()
                 else:
                     if st.button("View History", key=f"dash_view_hist_{prompt_id}_{idx}", use_container_width=True):
@@ -254,85 +298,79 @@ def render_dashboard() -> None:
 
 
 def render_auth_page() -> None:
-    st.markdown(
-        """
-        <style>
-        .block-container {
-            padding-top: 2.5rem !important;
-            padding-bottom: 1.5rem !important;
-            max-width: 460px !important;
-        }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
-    if st.button("← Back to Workbench", key="auth_back_btn"):
-        st.session_state["active_view"] = "Dashboard"
-        st.rerun()
-    brand_logo = promptopt_logo(56)
-    st.markdown(
-        f"""
-        <div style="text-align:center; margin-bottom:14px;">
-            <div style="display:inline-flex; align-items:center; justify-content:center; margin-bottom:8px;">
-                {brand_logo}
+    _, mid_col, _ = st.columns([1, 1.4, 1])
+    with mid_col:
+        if st.button("← Back to Workbench", key="auth_back_btn"):
+            st.session_state["active_view"] = "Dashboard"
+            st.rerun()
+        brand_logo = promptopt_logo(56)
+        st.markdown(
+            f"""
+            <div style="text-align:center; margin-bottom:14px;">
+                <div style="display:inline-flex; align-items:center; justify-content:center; margin-bottom:8px;">
+                    {brand_logo}
+                </div>
+                <h1 style="font-size:24px; font-weight:700; color:#0F2744; margin:0 0 4px 0; text-align:center; width:100%;">PromptOpt Workbench</h1>
+                <p style="font-size:13.5px; color:{PALETTE['text_secondary']}; margin:0;">
+                    Sign in or create an account to analyze, optimize, and compare LLM prompts.
+                </p>
             </div>
-            <h1 style="font-size:24px; font-weight:700; color:#0F2744; margin:0 0 4px 0; text-align:center; width:100%;">PromptOpt Workbench</h1>
-            <p style="font-size:13.5px; color:{PALETTE['text_secondary']}; margin:0;">
-                Sign in or create an account to analyze, optimize, and compare LLM prompts.
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+            """,
+            unsafe_allow_html=True,
+        )
 
-    with st.container(border=True):
-        tab_signin, tab_signup = st.tabs(["Sign In", "Create Account"])
+        with st.container(border=True):
+            tab_signin, tab_signup = st.tabs(["Sign In", "Create Account"])
 
-        with tab_signin:
-            with st.form("auth_signin_form", clear_on_submit=False, border=False):
-                login_email = st.text_input("Email", placeholder="you@example.com", key="auth_login_email")
-                login_pw = st.text_input("Password", type="password", placeholder="Enter your password", key="auth_login_pw")
-                signin_submitted = st.form_submit_button("Sign In", type="primary", use_container_width=True)
-            if signin_submitted:
-                if not login_email.strip() or not login_pw:
-                    st.error("Please enter both email and password.")
-                else:
-                    try:
-                        res = api_client.login_user(login_email.strip(), login_pw)
-                        st.session_state["authenticated"] = True
-                        st.session_state["user"] = res.get("user")
-                        st.session_state["auth_token"] = res.get("token")
-                        st.session_state["active_view"] = "Dashboard"
-                        st.rerun()
-                    except api_client.APIClientError as err:
-                        st.error(str(err))
+            with tab_signin:
+                with st.form("auth_signin_form", clear_on_submit=False, border=False):
+                    login_email = st.text_input("Email", placeholder="you@example.com", key="auth_login_email")
+                    login_pw = st.text_input("Password", type="password", placeholder="Enter your password", key="auth_login_pw")
+                    signin_submitted = st.form_submit_button("Sign In", type="primary", use_container_width=True)
+                if signin_submitted:
+                    if not login_email.strip() or not login_pw:
+                        st.error("Please enter both email and password.")
+                    else:
+                        try:
+                            res = api_client.login_user(login_email.strip(), login_pw)
+                            tok = res.get("token")
+                            st.session_state["authenticated"] = True
+                            st.session_state["user"] = res.get("user")
+                            st.session_state["auth_token"] = tok
+                            st.session_state["_set_auth_cookie"] = tok
+                            st.session_state["active_view"] = "Dashboard"
+                            st.rerun()
+                        except api_client.APIClientError as err:
+                            st.error(str(err))
 
-        with tab_signup:
-            with st.form("auth_signup_form", clear_on_submit=False, border=False):
-                reg_name = st.text_input("Full Name", placeholder="Alex Rivera", key="auth_reg_name")
-                reg_email = st.text_input("Email", placeholder="you@example.com", key="auth_reg_email")
-                reg_pw = st.text_input("Password", type="password", placeholder="Minimum 6 characters", key="auth_reg_pw")
-                reg_pw2 = st.text_input("Confirm Password", type="password", placeholder="Re-enter password", key="auth_reg_pw2")
-                signup_submitted = st.form_submit_button("Create Account", type="primary", use_container_width=True)
-            if signup_submitted:
-                if not reg_name.strip() or not reg_email.strip() or not reg_pw:
-                    st.error("All fields are required.")
-                elif len(reg_pw) < 6:
-                    st.error("Password must be at least 6 characters long.")
-                elif reg_pw != reg_pw2:
-                    st.error("Passwords do not match.")
-                else:
-                    try:
-                        api_client.register_user(reg_name.strip(), reg_email.strip(), reg_pw)
-                        login_res = api_client.login_user(reg_email.strip(), reg_pw)
-                        st.session_state["authenticated"] = True
-                        st.session_state["user"] = login_res.get("user")
-                        st.session_state["auth_token"] = login_res.get("token")
-                        st.session_state["active_view"] = "Dashboard"
-                        st.success("Account created! Signing you in...")
-                        st.rerun()
-                    except api_client.APIClientError as err:
-                        st.error(str(err))
+            with tab_signup:
+                with st.form("auth_signup_form", clear_on_submit=False, border=False):
+                    reg_name = st.text_input("Full Name", placeholder="Alex Rivera", key="auth_reg_name")
+                    reg_email = st.text_input("Email", placeholder="you@example.com", key="auth_reg_email")
+                    reg_pw = st.text_input("Password", type="password", placeholder="Minimum 6 characters", key="auth_reg_pw")
+                    reg_pw2 = st.text_input("Confirm Password", type="password", placeholder="Re-enter password", key="auth_reg_pw2")
+                    signup_submitted = st.form_submit_button("Create Account", type="primary", use_container_width=True)
+                if signup_submitted:
+                    if not reg_name.strip() or not reg_email.strip() or not reg_pw:
+                        st.error("All fields are required.")
+                    elif len(reg_pw) < 6:
+                        st.error("Password must be at least 6 characters long.")
+                    elif reg_pw != reg_pw2:
+                        st.error("Passwords do not match.")
+                    else:
+                        try:
+                            api_client.register_user(reg_name.strip(), reg_email.strip(), reg_pw)
+                            login_res = api_client.login_user(reg_email.strip(), reg_pw)
+                            tok = login_res.get("token")
+                            st.session_state["authenticated"] = True
+                            st.session_state["user"] = login_res.get("user")
+                            st.session_state["auth_token"] = tok
+                            st.session_state["_set_auth_cookie"] = tok
+                            st.session_state["active_view"] = "Dashboard"
+                            st.success("Account created! Signing you in...")
+                            st.rerun()
+                        except api_client.APIClientError as err:
+                            st.error(str(err))
 
 
 def render_profile() -> None:
@@ -463,9 +501,8 @@ def render_coming_soon() -> None:
 BASE_DIR = Path(__file__).parent
 VIEW_DISPATCH = {
     "Dashboard": render_dashboard,
-    "New Optimization": lambda: runpy.run_path(str(BASE_DIR / "pages" / "1_New_Optimization.py"), run_name="__main__"),
-    "Optimization Runs": lambda: runpy.run_path(str(BASE_DIR / "pages" / "2_Optimization_Run.py"), run_name="__main__"),
-    "LLM Comparison": lambda: runpy.run_path(str(BASE_DIR / "pages" / "3_Compare.py"), run_name="__main__"),
+    "Optimization": lambda: runpy.run_path(str(BASE_DIR / "pages" / "1_New_Optimization.py"), run_name="__main__"),
+    "Compare Models": lambda: runpy.run_path(str(BASE_DIR / "pages" / "3_Compare.py"), run_name="__main__"),
     "Prompt Templates": lambda: runpy.run_path(str(BASE_DIR / "pages" / "6_Prompt_Templates.py"), run_name="__main__"),
     "History": lambda: runpy.run_path(str(BASE_DIR / "pages" / "4_History.py"), run_name="__main__"),
     "API Console": lambda: runpy.run_path(str(BASE_DIR / "pages" / "5_API_Console.py"), run_name="__main__"),
