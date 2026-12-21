@@ -120,11 +120,17 @@ class HybridPromptOptimizer:
             target_llm=normalized_llm,
         )
         llm_rewriter_used = False
+        provider_rewrite = None
+        provider_rewrite_score = None
         for lc in llm_candidates:
             if lc.prompt not in candidates:
                 candidates.append(lc.prompt)
                 candidate_sources[lc.prompt] = "llm"
                 llm_rewriter_used = True
+            lc_score = float(evaluator_fn(lc.prompt))
+            if provider_rewrite_score is None or lc_score > provider_rewrite_score:
+                provider_rewrite = lc.prompt
+                provider_rewrite_score = lc_score
 
         # B. Bayesian Search
         best_candidate, bayesian_score, search_meta = run_bayesian_search(
@@ -208,6 +214,8 @@ class HybridPromptOptimizer:
             "technique_rationale": technique_rationale,
             "target_llm": normalized_llm,
             "llm_rewriter_used": llm_rewriter_used,
+            "provider_rewrite": provider_rewrite,
+            "provider_rewrite_score": provider_rewrite_score,
             "selected_candidate_source": final_source,
             "selected_candidate_origin": origin_source,
             "iterations": search_meta.get("iterations", 0),

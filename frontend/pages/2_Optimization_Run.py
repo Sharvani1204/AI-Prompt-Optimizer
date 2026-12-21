@@ -325,8 +325,15 @@ with p_col1:
         st.code(sel_run["original_prompt"], language="text")
 with p_col2:
     with st.container(border=True):
-        st.markdown(f"**Optimized Prompt** (`Score: {opt_s:.1f}`)")
+        st.markdown(f"**Final Optimized Output** (`Score: {opt_s:.1f}%`)")
         st.code(sel_run["optimized_prompt"], language="text")
+
+if sel_run.get("provider_rewrite"):
+    pr_score = sel_run.get("provider_rewrite_score")
+    pr_lbl = f" (`Score: {float(pr_score):.1f}%`)" if pr_score is not None else ""
+    with st.container(border=True):
+        st.markdown(f"**Provider-Generated Output ({sel_run.get('target_llm', 'LLM')})**{pr_lbl}")
+        st.code(sel_run["provider_rewrite"], language="text")
 
 # Actions to continue workflow
 act1, act2, _ = st.columns([1.4, 1.4, 2.0])

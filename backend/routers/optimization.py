@@ -224,6 +224,8 @@ def optimize_endpoint(
             threshold_met=opt_result["threshold_met"],
             status_message=status_msg,
             llm_rewriter_used=bool(opt_result.get("llm_rewriter_used", False)),
+            provider_rewrite=opt_result.get("provider_rewrite"),
+            provider_rewrite_score=opt_result.get("provider_rewrite_score"),
             selected_candidate_source=str(opt_result.get("selected_candidate_source", "")),
             selected_candidate_origin=str(opt_result.get("selected_candidate_origin", "")),
             prompting_technique=opt_result.get("prompting_technique", "Zero-Shot"),

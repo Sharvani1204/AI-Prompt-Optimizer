@@ -37,6 +37,8 @@ class OptimizeResponse(BaseModel):
     threshold_met: bool = False
     status_message: str = ""
     llm_rewriter_used: bool = False
+    provider_rewrite: Optional[str] = None
+    provider_rewrite_score: Optional[float] = None
     selected_candidate_source: str = ""
     selected_candidate_origin: str = ""
     prompting_technique: str
