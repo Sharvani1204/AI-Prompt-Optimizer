@@ -4,10 +4,11 @@ from pydantic import BaseModel, Field
 
 class AnalyzeRequest(BaseModel):
     prompt: str = Field(..., description="Raw prompt text to analyze", min_length=1)
+    prompt_name: Optional[str] = Field(None, max_length=200, description="Optional prompt metadata name")
 
 
 class AnalyzeResponse(BaseModel):
-    prompt_id: int
+    prompt_id: Optional[int] = None
     prompt: str
     metrics: Dict[str, float]
     overall_score: float
@@ -22,7 +23,7 @@ class OptimizeRequest(BaseModel):
     model_name: Optional[str] = Field(None, description="Optional target LLM model name")
     task: str = Field("General", description="Intended task category")
     quality_threshold: float = Field(70.0, ge=0.0, le=100.0, description="Target score threshold (default 70.0)")
-    max_iterations: int = Field(10, ge=1, le=50, description="Max optimization iterations")
+    max_iterations: int = Field(20, ge=1, le=50, description="Max optimization iterations")
 
 
 class OptimizeResponse(BaseModel):
@@ -36,6 +37,8 @@ class OptimizeResponse(BaseModel):
     threshold_met: bool = False
     status_message: str = ""
     llm_rewriter_used: bool = False
+    selected_candidate_source: str = ""
+    selected_candidate_origin: str = ""
     prompting_technique: str
     technique_rationale: str = ""
     target_llm: str = "Gemini"

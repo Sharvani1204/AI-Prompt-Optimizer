@@ -73,9 +73,39 @@ def _format_timestamp(ts: Optional[str]) -> str:
     return str(ts).replace("T", " ")[:16]
 
 
+def _normalize_guest_session_runs(session_runs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Map Guest Mode session_runs dicts into the same shape as GET /history records."""
+    normalized: List[Dict[str, Any]] = []
+    for idx, run in enumerate(session_runs or []):
+        if not isinstance(run, dict):
+            continue
+        pid = run.get("prompt_id") or (idx + 1)
+        prompt_text = run.get("original_prompt") or run.get("prompt_name") or ""
+        orig_score = run.get("original_score")
+        opt_score = run.get("optimized_score")
+        target_llm = run.get("target_llm") or "Unspecified"
+        opt_entry: Dict[str, Any] = {
+            "optimized_text": run.get("optimized_prompt", ""),
+            "optimized_score": opt_score,
+            "prompting_technique": run.get("prompting_technique", "Zero-Shot"),
+        }
+        normalized.append(
+            {
+                "id": pid,
+                "prompt_text": prompt_text,
+                "overall_score": orig_score,
+                "optimizations": [opt_entry],
+                "responses": [{"model_name": target_llm}] if target_llm else [],
+                "created_at": run.get("created_at") or "Current session",
+            }
+        )
+    return normalized
+
+
 def _load_dashboard_history(limit: int) -> Tuple[List[Dict[str, Any]], Optional[str]]:
     if not st.session_state.get("authenticated") or not st.session_state.get("auth_token"):
-        return [], None
+        guest_runs = st.session_state.get("session_runs") or []
+        return _normalize_guest_session_runs(guest_runs[:limit]), None
     try:
         rows = api_client.get_history(limit=limit)
         return rows, None

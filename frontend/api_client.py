@@ -186,7 +186,17 @@ def get_provider_status(base_url: str) -> Dict[str, bool]:
     return {}
 
 
-def analyze_prompt(prompt: str) -> Dict[str, Any]:
+def format_prompt_id(prompt_id: Optional[int]) -> str:
+    """Format a database prompt ID as PO-000001 (or 'Session only' for unsaved guest runs)."""
+    if prompt_id is None:
+        return "Session only"
+    try:
+        return f"PO-{int(prompt_id):06d}"
+    except (TypeError, ValueError):
+        return "Session only"
+
+
+def analyze_prompt(prompt: str, prompt_name: Optional[str] = None) -> Dict[str, Any]:
     """POST /analyze -> metrics (0-1), overall_score (0-100), grade, weaknesses."""
     if USE_MOCKS:
         return {
@@ -209,7 +219,10 @@ def analyze_prompt(prompt: str) -> Dict[str, Any]:
                 "No examples provided: Use few-shot examples.",
             ],
         }
-    return _request("POST", "/analyze", json={"prompt": prompt})
+    payload: Dict[str, Any] = {"prompt": prompt}
+    if prompt_name and prompt_name.strip():
+        payload["prompt_name"] = prompt_name.strip()
+    return _request("POST", "/analyze", json=payload)
 
 
 def optimize_prompt(
@@ -470,9 +483,19 @@ def get_saved_api_keys_detail() -> Dict[str, Dict[str, Any]]:
     for p in ("openai", "gemini", "anthropic", "groq"):
         val = data.get(p)
         if isinstance(val, dict):
-            out[p] = {"configured": bool(val.get("configured", False)), "masked_key": val.get("masked_key")}
+            out[p] = {
+                "configured": bool(val.get("configured", False)),
+                "masked_key": val.get("masked_key"),
+                "is_verified": bool(val.get("is_verified", False)),
+                "verified_at": val.get("verified_at"),
+            }
         else:
-            out[p] = {"configured": bool(val), "masked_key": None}
+            out[p] = {
+                "configured": bool(val),
+                "masked_key": None,
+                "is_verified": False,
+                "verified_at": None,
+            }
     return out
 
 
