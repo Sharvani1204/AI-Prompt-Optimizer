@@ -8,8 +8,8 @@ from .groq_provider import GroqProvider
 PROVIDER_SUPPORTED_MODELS: Dict[str, List[str]] = {
     "openai": ["gpt-4o", "gpt-4o-mini"],
     "gemini": ["gemini-3.5-flash-lite", "gemini-1.5-pro", "gemini-1.5-flash"],
-    "anthropic": ["claude-3.5-sonnet", "claude-3-haiku-20240307"],
-    "groq": ["llama-3.1-8b-instant", "llama-3.3-70b-versatile", "llama-3"],
+    "anthropic": ["claude-sonnet-5", "claude-3-haiku-20240307"],
+    "groq": ["openai/gpt-oss-20b"],
 }
 
 MODEL_TO_PROVIDER: Dict[str, str] = {

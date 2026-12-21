@@ -1,4 +1,5 @@
 from html import escape
+import re
 import streamlit as st
 from utils.ui import PALETTE, init_session_state, render_header, render_stepper
 from components import METRIC_LABELS, render_metric_bar, render_verdict_banner, render_weaknesses_list
@@ -106,8 +107,6 @@ target_badge = (
 st.markdown(
     f'<div style="margin-bottom:12px;">'
     f'{target_badge}'
-    f'<span class="po-pill">Threshold: {float(st.session_state.get("quality_threshold", 70.0)):.0f}</span>'
-    f'<span class="po-pill">Max Iterations: {int(st.session_state.get("max_iterations", 10))}</span>'
     f"</div>",
     unsafe_allow_html=True,
 )
@@ -260,8 +259,9 @@ if optimize_clicked:
                     analysis_res = api_client.analyze_prompt(effective_prompt)
                     st.session_state["analysis"] = analysis_res
 
+                cleaned_opt_prompt = re.sub(r"([?!.])\1+$", r"\1", effective_prompt.strip())
                 opt_res = api_client.optimize_prompt(
-                    prompt=effective_prompt,
+                    prompt=cleaned_opt_prompt,
                     prompt_id=analysis_res.get("prompt_id") if analysis_res else None,
                     quality_threshold=float(st.session_state.get("quality_threshold", 70.0)),
                     max_iterations=int(st.session_state.get("max_iterations", 10)),
@@ -281,15 +281,16 @@ if optimize_clicked:
                 st.session_state["optimized_generation"] = None
                 st.session_state["evaluation"] = None
 
-                # Keep lightweight session index
+                # Keep lightweight session index (only deduplicate by prompt_id when non-None)
                 session_runs = st.session_state.get("session_runs", [])
-                session_runs = [r for r in session_runs if r.get("prompt_id") != opt_res.get("prompt_id")]
+                if opt_res.get("prompt_id") is not None:
+                    session_runs = [r for r in session_runs if r.get("prompt_id") != opt_res.get("prompt_id")]
                 session_runs.insert(0, opt_res)
                 st.session_state["session_runs"] = session_runs
 
                 st.success(
-                    f"Optimization complete (PO{opt_res.get('prompt_id')}). "
-                    f"Score: {float(opt_res.get('original_score', 0.0)):.1f}% → {float(opt_res.get('optimized_score', 0.0)):.1f}%."
+                    f"Optimization complete ({api_client.format_prompt_id(opt_res.get('prompt_id'))}). "
+                    f"Score: {float(opt_res.get('original_score', 0.0)):.1f} / 100 → {float(opt_res.get('optimized_score', 0.0)):.1f} / 100."
                 )
             except api_client.APIClientError as err:
                 err_text = str(err)
@@ -320,7 +321,7 @@ if analysis:
         threshold = max(70.0, float(st.session_state.get("quality_threshold", 70.0)))
 
         s_col1, s_col2, s_col3 = st.columns([1, 1, 2])
-        s_col1.metric("Overall Score", f"{overall_score:.1f}%")
+        s_col1.metric("Overall Score", f"{overall_score:.1f} / 100")
         s_col2.metric("Quality Grade", grade or "N/A")
         s_col3.metric("Stored Prompt ID", api_client.format_prompt_id(analysis.get("prompt_id")))
 
@@ -375,24 +376,17 @@ if session_runs or active_opt:
             adapted_llm = active_opt.get("target_llm", active_llm)
             pid = active_opt.get("prompt_id")
 
-            llm_used_val = active_opt.get("llm_rewriter_used")
-            if llm_used_val is True:
-                llm_rewrite_pill = '<span class="po-pill po-pill-ok">LLM Rewrite: Used — LLM-generated candidate accepted.</span>'
-            elif llm_used_val is False:
-                llm_rewrite_pill = '<span class="po-pill po-pill-warn">LLM Rewrite: Not Used — optimization relied on non-LLM candidates.</span>'
-            else:
-                llm_rewrite_pill = '<span class="po-pill">LLM Rewrite: Status unavailable.</span>'
-
-            final_source = active_opt.get("selected_candidate_source") or "Not available"
-            origin_source = active_opt.get("selected_candidate_origin") or "Not available"
-
+            _src = active_opt.get("selected_candidate_source")
+            _src_label = (
+                "LLM-Generated"
+                if _src == "llm"
+                else ("Heuristic / Refined" if _src else "Not available")
+            )
             st.markdown(
                 f'<div style="margin: 4px 0 10px 0;">'
                 f'<span class="po-pill po-pill-accent">Pattern: {escape(str(tech))}</span>'
                 f'<span class="po-pill">Target LLM: {escape(str(adapted_llm))}</span>'
-                f'{llm_rewrite_pill}'
-                f'<span class="po-pill">Final Candidate Source: {escape(str(final_source))}</span>'
-                f'<span class="po-pill">Original Candidate Origin: {escape(str(origin_source))}</span>'
+                f'<span class="po-pill">Candidate Source: {escape(_src_label)}</span>'
                 f'</div>',
                 unsafe_allow_html=True,
             )
@@ -401,13 +395,13 @@ if session_runs or active_opt:
 
             m1, m2, m3, m4 = st.columns(4)
             m1.metric("Run ID", api_client.format_prompt_id(pid))
-            m2.metric("Before → After", f"{orig_s:.1f}% → {opt_s:.1f}%", delta=f"{delta_s:+.1f}%")
+            m2.metric("Before → After", f"{orig_s:.1f} → {opt_s:.1f}", delta=f"{delta_s:+.1f} pts")
             m3.metric("Technique", tech)
             m4.metric("Iterations", str(active_opt.get("iterations", 0)))
 
             oc1, oc2 = st.columns(2, gap="large")
             with oc1:
-                st.markdown(f"**Original Prompt** (`{orig_s:.1f}%`)")
+                st.markdown(f"**Original Prompt** (`{orig_s:.1f} / 100`)")
                 st.text_area(
                     "Original Prompt Result",
                     value=active_opt.get("original_prompt", ""),
@@ -417,16 +411,15 @@ if session_runs or active_opt:
                     key="opt_res_orig_view",
                 )
             with oc2:
-                st.markdown(f"**Optimized Prompt** (`{opt_s:.1f}%`)")
-                st.code(active_opt.get("optimized_prompt", ""), language="text")
+                st.markdown(f"**Optimized Prompt** (`{opt_s:.1f} / 100`)")
+                st.code(active_opt.get("optimized_prompt", ""), language="text", wrap_lines=True)
 
-            ab1, ab2, ab3 = st.columns([1.2, 1.0, 1.2])
+            ab1, ab2 = st.columns([1.0, 1.0])
             if ab1.button("Reuse Optimized Prompt", use_container_width=True, key="opt_res_reuse_btn"):
                 st.session_state["prompt"] = active_opt.get("optimized_prompt", "")
-                st.session_state["prompt_name"] = f"Optimized PO{pid}"
+                st.session_state["prompt_name"] = f"Optimized {api_client.format_prompt_id(pid)}"
                 st.rerun()
-            ab2.caption("Use the copy icon in the Optimized Prompt block above.")
-            if ab3.button("→ Go to Compare Models", type="primary", use_container_width=True, key="opt_res_compare_btn"):
+            if ab2.button("→ Go to Compare Models", type="primary", use_container_width=True, key="opt_res_compare_btn"):
                 st.session_state["prompt"] = active_opt.get("original_prompt", "")
                 st.session_state["optimization"] = active_opt
                 st.session_state["target_llm"] = active_opt.get("target_llm", active_llm)

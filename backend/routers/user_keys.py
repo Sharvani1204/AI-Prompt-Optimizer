@@ -16,15 +16,15 @@ router = APIRouter(prefix="/users/api-keys", tags=["User API Keys"])
 PROVIDER_DEFAULT_MODELS: Dict[str, str] = {
     "openai": "gpt-4o",
     "gemini": "gemini-3.5-flash-lite",
-    "anthropic": "claude-3.5-sonnet",
-    "groq": "llama-3.1-8b-instant",
+    "anthropic": "claude-sonnet-5",
+    "groq": "openai/gpt-oss-20b",
 }
 
 PROVIDER_SUPPORTED_MODELS: Dict[str, list[str]] = {
     "openai": ["gpt-4o", "gpt-4o-mini"],
     "gemini": ["gemini-3.5-flash-lite", "gemini-1.5-pro", "gemini-1.5-flash"],
-    "anthropic": ["claude-3.5-sonnet", "claude-3-haiku-20240307"],
-    "groq": ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"],
+    "anthropic": ["claude-sonnet-5", "claude-3-haiku-20240307"],
+    "groq": ["openai/gpt-oss-20b"],
 }
 
 

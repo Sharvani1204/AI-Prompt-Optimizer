@@ -52,8 +52,8 @@ _PROVIDER_ALIASES = {
 _PROVIDER_DEFAULTS = {
     "gemini": "gemini-3.5-flash-lite",
     "openai": "gpt-4o",
-    "anthropic": "claude-3.5-sonnet",
-    "groq": "llama-3.1-8b-instant",
+    "anthropic": "claude-sonnet-5",
+    "groq": "openai/gpt-oss-20b",
 }
 
 
@@ -94,8 +94,8 @@ def health():
         "providers": {
             "openai": get_provider("gpt-4o").is_configured(),
             "gemini": get_provider("gemini-1.5-pro").is_configured(),
-            "anthropic": get_provider("claude-3.5-sonnet").is_configured(),
-            "groq": get_provider("llama-3").is_configured(),
+            "anthropic": get_provider("claude-sonnet-5").is_configured(),
+            "groq": get_provider("openai/gpt-oss-20b").is_configured(),
         },
         "member_modules": {
             "member1": "active",
