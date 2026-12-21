@@ -21,6 +21,7 @@ from .repository import (
     get_user_encrypted_api_key,
     upsert_user_api_key,
     delete_user_api_key,
+    delete_prompt_record,
 )
 
 __all__ = [
@@ -51,4 +52,5 @@ __all__ = [
     "get_user_encrypted_api_key",
     "upsert_user_api_key",
     "delete_user_api_key",
+    "delete_prompt_record",
 ]

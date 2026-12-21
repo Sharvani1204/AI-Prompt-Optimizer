@@ -200,13 +200,13 @@ for tpl in filtered:
             )
             st.caption(tpl["description"])
         with top_r:
-            if st.button("Use in New Optimization", key=f"use_tpl_{tpl['id']}", type="primary", use_container_width=True):
+            if st.button("Use in Optimization", key=f"use_tpl_{tpl['id']}", type="primary", use_container_width=True):
                 st.session_state["prompt_name"] = tpl["title"]
                 st.session_state["prompt"] = tpl["prompt"]
                 st.session_state["task_category"] = tpl["category"]
                 st.session_state["analysis"] = None
                 st.session_state["optimization"] = None
-                st.session_state["active_view"] = "New Optimization"
+                st.session_state["active_view"] = "Optimization"
                 st.rerun()
 
         with st.expander("View & Copy Template", expanded=False):

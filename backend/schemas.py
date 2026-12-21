@@ -37,6 +37,8 @@ class OptimizeResponse(BaseModel):
     status_message: str = ""
     llm_rewriter_used: bool = False
     prompting_technique: str
+    technique_rationale: str = ""
+    target_llm: str = "Gemini"
     iterations: int
     candidates_tested: int
     optimization_history: List[Dict[str, Any]]

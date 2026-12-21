@@ -7,18 +7,85 @@ import api_client
 init_session_state()
 
 render_header(
-    "Optimize Prompt",
-    "Analyze prompt structure across 7 heuristic dimensions and run Bayesian Search + Gradient-Inspired Refinement.",
+    "Optimization",
+    "Analyze prompt structure across 7 heuristic dimensions, run Bayesian Search + Gradient-Inspired Refinement, and inspect results in one view.",
     icon_name="wand-sparkles",
 )
-render_stepper(active_stage=1)
+_opt_done = bool(st.session_state.get("optimization"))
+_step1_bg = "#F1F5F9" if _opt_done else "#EEF4FF"
+_step1_border = "#CBD5E1" if _opt_done else "#BFDBFE"
+_step1_num_bg = "#475569" if _opt_done else "#0F2942"
+_step1_txt = "#334155" if _opt_done else "#0F2942"
+
+_step2_bg = "#EEF4FF" if _opt_done else "#F8FAFC"
+_step2_border = "#BFDBFE" if _opt_done else "#E2E8F0"
+_step2_num_bg = "#0F2942" if _opt_done else "#94A3B8"
+_step2_txt = "#0F2942" if _opt_done else "#64748B"
+
+st.markdown(
+    f"""
+    <div style="
+        background:#FFFFFF;
+        border:1px solid #E2E8F0;
+        border-radius:14px;
+        padding:10px 14px;
+        margin:6px 0 14px 0;
+        display:grid;
+        grid-template-columns:1fr 1fr;
+        gap:12px;
+        box-shadow:0 1px 2px rgba(15,41,66,0.04);
+    ">
+        <div style="
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            gap:10px;
+            padding:10px 14px;
+            border-radius:10px;
+            background:{_step1_bg};
+            border:1px solid {_step1_border};
+        ">
+            <span style="
+                width:24px; height:24px; border-radius:999px;
+                background:{_step1_num_bg}; color:#FFFFFF;
+                display:inline-flex; align-items:center; justify-content:center;
+                font-size:12px; font-weight:700; flex-shrink:0;
+            ">1</span>
+            <span style="font-size:13px; font-weight:600; color:{_step1_txt};">
+                Analyze Prompt &amp; Detect Weaknesses
+            </span>
+        </div>
+        <div style="
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            gap:10px;
+            padding:10px 14px;
+            border-radius:10px;
+            background:{_step2_bg};
+            border:1px solid {_step2_border};
+        ">
+            <span style="
+                width:24px; height:24px; border-radius:999px;
+                background:{_step2_num_bg}; color:#FFFFFF;
+                display:inline-flex; align-items:center; justify-content:center;
+                font-size:12px; font-weight:700; flex-shrink:0;
+            ">2</span>
+            <span style="font-size:13px; font-weight:600; color:{_step2_txt};">
+                Hybrid Optimization
+            </span>
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 # Resolve current Target LLM immediately from widget state to avoid one-rerun badge lag
 llm_options = api_client.LLM_OPTIONS
 _widget_llm = st.session_state.get("opt_target_llm_widget")
-active_llm = _widget_llm if _widget_llm in llm_options else st.session_state.get("target_llm", "GPT")
+active_llm = _widget_llm if _widget_llm in llm_options else st.session_state.get("target_llm", "Gemini")
 if active_llm not in llm_options:
-    active_llm = "GPT"
+    active_llm = "Gemini"
 st.session_state["target_llm"] = active_llm
 
 provider_id = api_client.PROVIDER_KEY_MAP.get(active_llm, active_llm.lower())
@@ -44,16 +111,9 @@ st.markdown(
     f"</div>",
     unsafe_allow_html=True,
 )
-allow_simulated = False
 if not has_key:
     st.info(
-        f"No API key found for **{active_llm}**. Add your own key in **API Status** before optimizing "
-        f"(or enable Simulated Mode below)."
-    )
-    allow_simulated = st.checkbox(
-        "Run in Simulated Mode (heuristic fallback without an LLM API key)",
-        value=False,
-        key="opt_allow_simulated",
+        f"No API key found for **{active_llm}**. Please add your key in **API Console** before clicking Optimize."
     )
 
 with st.container(border=True):
@@ -126,30 +186,9 @@ with st.container(border=True):
         unsafe_allow_html=True,
     )
 
-    b1, b2, b3, b4 = st.columns([1.2, 1.4, 0.9, 1.1])
+    b1, b2 = st.columns([1.0, 1.0])
     analyze_clicked = b1.button("Analyze", use_container_width=True)
     optimize_clicked = b2.button("Optimize", type="primary", use_container_width=True)
-    clear_clicked = b3.button("Clear", use_container_width=True)
-    tpl_clicked = b4.button("Browse Templates", use_container_width=True)
-
-if tpl_clicked:
-    st.session_state["active_view"] = "Prompt Templates"
-    st.rerun()
-
-if clear_clicked:
-    st.session_state.update(
-        {
-            "prompt_name": "",
-            "prompt": "",
-            "examples": "",
-            "analysis": None,
-            "optimization": None,
-            "original_generation": None,
-            "optimized_generation": None,
-            "evaluation": None,
-        }
-    )
-    st.rerun()
 
 
 def _compose_effective_prompt(base_prompt: str, examples_text: str, include_examples: bool) -> str:
@@ -184,10 +223,9 @@ if analyze_clicked:
 if optimize_clicked:
     if not st.session_state["prompt"].strip():
         st.warning("Please enter a prompt before clicking Optimize.")
-    elif not has_key and not allow_simulated:
-        st.warning(
-            f"Please add your **{active_llm}** API key in **API Status** before optimizing, "
-            f"or check 'Run in Simulated Mode' above."
+    elif not has_key:
+        st.error(
+            f"No API key found for **{active_llm}**. Please add your key in **API Console** before clicking Optimize."
         )
     else:
         effective_prompt = _compose_effective_prompt(
@@ -230,8 +268,10 @@ if optimize_clicked:
                 session_runs.insert(0, opt_res)
                 st.session_state["session_runs"] = session_runs
 
-                st.session_state["active_view"] = "Optimization Runs"
-                st.rerun()
+                st.success(
+                    f"Optimization complete (PO{opt_res.get('prompt_id')}). "
+                    f"Score: {float(opt_res.get('original_score', 0.0)):.1f}% → {float(opt_res.get('optimized_score', 0.0)):.1f}%."
+                )
             except api_client.APIClientError as err:
                 st.error(str(err))
 
@@ -240,15 +280,15 @@ analysis = st.session_state.get("analysis")
 if analysis:
     st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
     with st.container(border=True):
-        st.markdown('<div class="po-card-title">Prompt Quality Analyzer</div>', unsafe_allow_html=True)
+        st.markdown('<div class="po-card-title">Prompt Quality Analysis</div>', unsafe_allow_html=True)
         overall_score = float(analysis.get("overall_score", 0.0))
         grade = str(analysis.get("grade", ""))
-        threshold = float(st.session_state.get("quality_threshold", 85.0))
+        threshold = max(70.0, float(st.session_state.get("quality_threshold", 70.0)))
 
         s_col1, s_col2, s_col3 = st.columns([1, 1, 2])
         s_col1.metric("Overall Score", f"{overall_score:.1f}%")
         s_col2.metric("Quality Grade", grade or "N/A")
-        s_col3.metric("Stored Prompt ID", f"#{analysis.get('prompt_id', 'N/A')}")
+        s_col3.metric("Stored Prompt ID", f"PO{analysis.get('prompt_id', 'N/A')}")
 
         render_verdict_banner(overall_score, threshold, grade=grade)
 
@@ -261,3 +301,87 @@ if analysis:
         with right_m:
             st.markdown("**Detected Weaknesses**")
             render_weaknesses_list(analysis.get("weaknesses", []))
+
+# Unified Optimization Results Section (same window)
+session_runs = st.session_state.get("session_runs", []) if is_signed_in else []
+active_opt = st.session_state.get("optimization")
+if session_runs or active_opt:
+    st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
+    with st.container(border=True):
+        hdr_l, hdr_r = st.columns([1.6, 1.0])
+        hdr_l.markdown('<div class="po-card-title">Optimization Results &amp; Optimized Prompt</div>', unsafe_allow_html=True)
+        if is_signed_in and session_runs:
+            run_labels = [
+                f"PO{r.get('prompt_id')} · {float(r.get('optimized_score', 0.0)):.1f}% ({r.get('prompting_technique', 'Zero-Shot')})"
+                for r in session_runs
+            ]
+            default_idx = 0
+            if active_opt:
+                for i, r in enumerate(session_runs):
+                    if r.get("prompt_id") == active_opt.get("prompt_id"):
+                        default_idx = i
+                        break
+            chosen_lbl = hdr_r.selectbox(
+                "View Previous Run",
+                options=run_labels,
+                index=default_idx,
+                key="opt_view_prev_run",
+                label_visibility="collapsed",
+            )
+            active_opt = session_runs[run_labels.index(chosen_lbl)]
+            st.session_state["optimization"] = active_opt
+            st.session_state["selected_run_id"] = active_opt.get("prompt_id")
+
+        if active_opt:
+            orig_s = float(active_opt.get("original_score", 0.0))
+            opt_s = float(active_opt.get("optimized_score", 0.0))
+            delta_s = opt_s - orig_s
+            tech = active_opt.get("prompting_technique", "Zero-Shot")
+            tech_rationale = active_opt.get("technique_rationale", "")
+            adapted_llm = active_opt.get("target_llm", active_llm)
+            pid = active_opt.get("prompt_id")
+
+            st.markdown(
+                f'<div style="margin: 4px 0 10px 0;">'
+                f'<span class="po-pill po-pill-accent">Pattern: {escape(str(tech))}</span>'
+                f'<span class="po-pill">Target LLM: {escape(str(adapted_llm))}</span>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+            if tech_rationale:
+                st.caption(tech_rationale)
+
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Run ID", f"PO{pid}")
+            m2.metric("Before → After", f"{orig_s:.1f}% → {opt_s:.1f}%", delta=f"{delta_s:+.1f}%")
+            m3.metric("Technique", tech)
+            m4.metric("Iterations", str(active_opt.get("iterations", 0)))
+
+            oc1, oc2 = st.columns(2, gap="large")
+            with oc1:
+                st.markdown(f"**Original Prompt** (`{orig_s:.1f}%`)")
+                st.text_area(
+                    "Original Prompt Result",
+                    value=active_opt.get("original_prompt", ""),
+                    height=180,
+                    disabled=True,
+                    label_visibility="collapsed",
+                    key="opt_res_orig_view",
+                )
+            with oc2:
+                st.markdown(f"**Optimized Prompt** (`{opt_s:.1f}%`)")
+                st.code(active_opt.get("optimized_prompt", ""), language="text")
+
+            ab1, ab2, ab3 = st.columns([1.2, 1.0, 1.2])
+            if ab1.button("Reuse Optimized Prompt", use_container_width=True, key="opt_res_reuse_btn"):
+                st.session_state["prompt"] = active_opt.get("optimized_prompt", "")
+                st.session_state["prompt_name"] = f"Optimized PO{pid}"
+                st.rerun()
+            ab2.caption("Use the copy icon in the Optimized Prompt block above.")
+            if ab3.button("→ Go to Compare Models", type="primary", use_container_width=True, key="opt_res_compare_btn"):
+                st.session_state["prompt"] = active_opt.get("original_prompt", "")
+                st.session_state["optimization"] = active_opt
+                st.session_state["target_llm"] = active_opt.get("target_llm", active_llm)
+                st.session_state["selected_run_id"] = pid
+                st.session_state["active_view"] = "Compare Models"
+                st.rerun()

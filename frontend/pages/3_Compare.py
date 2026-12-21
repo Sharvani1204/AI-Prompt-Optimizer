@@ -16,11 +16,16 @@ import api_client
 init_session_state()
 
 render_header(
-    "LLM Comparison",
+    "Compare Models",
     "Compare prompt quality, evaluated response quality, latency, and token metrics across GPT, Gemini, Claude, and Llama.",
     icon_name="git-compare-arrows",
 )
-render_stepper(active_stage=3)
+st.markdown(
+    '<div style="display:flex; gap:10px; margin: 4px 0 14px 0; flex-wrap:wrap;">'
+    '<span class="po-pill po-pill-accent"><strong>3</strong> LLM Comparison &amp; Evaluation</span>'
+    '</div>',
+    unsafe_allow_html=True,
+)
 
 
 def _est_tokens(text: str) -> int:
@@ -116,13 +121,21 @@ with st.container(border=True):
             mode_badges.append(f'<span class="po-pill po-pill-warn">{llm}: Simulated</span>')
     st.markdown("".join(mode_badges), unsafe_allow_html=True)
     st.caption(
-        "Live provider calls use your session-only API keys entered in API Status (sent via X-LLM-API-Key header); "
+        "Live provider calls use your session-only API keys entered in API Console (sent via X-LLM-API-Key header); "
         "providers without a session key use simulated fallback responses."
     )
 
+    if len(selected_llms) < 2:
+        st.warning("Please select at least 2 models to run a comparison.")
+
     run_cmp_col, score_col = st.columns([1.4, 1.4])
-    run_clicked = run_cmp_col.button("Run LLM Comparison", type="primary", use_container_width=True)
-    analyze_pair_clicked = score_col.button("Score Both Prompts (Member 1)", use_container_width=True)
+    run_clicked = run_cmp_col.button(
+        "Run LLM Comparison",
+        type="primary",
+        use_container_width=True,
+        disabled=len(selected_llms) < 2,
+    )
+    analyze_pair_clicked = score_col.button("Compare Prompt Scores", use_container_width=True)
 
 if analyze_pair_clicked:
     if not orig_prompt.strip() or not opt_prompt.strip():
@@ -143,11 +156,11 @@ if analyze_pair_clicked:
 if run_clicked:
     if not orig_prompt.strip() or not opt_prompt.strip():
         st.warning("Both Original Prompt and Optimized Prompt are required.")
-    elif not selected_llms:
-        st.warning("Select at least one LLM to compare.")
+    elif len(selected_llms) < 2:
+        st.warning("Please select at least 2 models to run a comparison.")
     else:
         results: List[Dict[str, Any]] = []
-        with st.spinner("Generating and evaluating responses across selected LLMs..."):
+        with st.spinner("Comparing selected models..."):
             try:
                 # Score prompts if not already scored for this pair
                 orig_a = api_client.analyze_prompt(orig_prompt)
@@ -212,75 +225,69 @@ if run_clicked:
 prompt_scores = st.session_state.get("cmp_prompt_scores")
 if prompt_scores:
     ps1, ps2, ps3 = st.columns(3)
-    ps1.metric("Original Prompt Quality", f"{prompt_scores['original']:.1f}%", prompt_scores.get("orig_grade", ""))
+    ps1.metric(
+        "Original Prompt Quality",
+        f"{prompt_scores['original']:.1f} / 100",
+        prompt_scores.get("orig_grade", ""),
+        delta_color="off",
+    )
     ps2.metric(
         "Optimized Prompt Quality",
-        f"{prompt_scores['optimized']:.1f}%",
+        f"{prompt_scores['optimized']:.1f} / 100",
         delta=f"{prompt_scores['optimized'] - prompt_scores['original']:+.1f}",
     )
     ps3.metric("Optimized Prompt Grade", prompt_scores.get("opt_grade", "N/A"))
 
-# 2. Multi-LLM Comparison Matrix (GPT, Gemini, Claude, Llama)
-st.subheader("Multi-LLM Comparison Matrix")
+# 2. Comparison Summary Table (only shown after successful Run LLM Comparison)
+st.subheader("Comparison Summary Table")
 comp_results: List[Dict[str, Any]] = st.session_state.get("comparison_results", [])
-by_llm = {r["llm"]: r for r in comp_results}
-
-matrix_rows = []
-for llm in api_client.LLM_OPTIONS:
-    r = by_llm.get(llm)
-    if r:
-        lat_o = r.get("latency_orig_s")
-        lat_p = r.get("latency_opt_s")
-        if lat_o is not None and lat_p is not None:
-            lat_str = f"{lat_o:.3f}s / {lat_p:.3f}s"
-        else:
-            lat_str = "Unavailable (not stored in DB)"
-        tok_str = f"{r['est_tokens_orig']} / {r['est_tokens_opt']} (est.)"
-        matrix_rows.append(
-            {
-                "LLM": f"{llm} ({r['model_name']})",
-                "Execution Mode": r["mode"],
-                "Prompt Quality": (
-                    f"{prompt_scores['original']:.1f} -> {prompt_scores['optimized']:.1f}"
-                    if prompt_scores
-                    else "Not scored"
-                ),
-                "Response Quality Score": f"{r['overall_score']}%" if r.get("overall_score") is not None else "Unavailable",
-                "Score Improvement": f"{float(r['improvement']):+.2f}" if r.get("improvement") is not None else "Unavailable",
-                "Better Response": str(r.get("better_response", "Unavailable")).title(),
-                "Latency (Orig / Opt)": lat_str,
-                "Token Usage (Orig / Opt)": tok_str,
-                "Estimated Cost": "Unavailable (not reported by backend)",
-            }
-        )
-    else:
-        matrix_rows.append(
-            {
-                "LLM": f"{llm} ({api_client.resolve_model_name(llm)})",
-                "Execution Mode": "Not run",
-                "Prompt Quality": (
-                    f"{prompt_scores['original']:.1f} -> {prompt_scores['optimized']:.1f}"
-                    if prompt_scores
-                    else "Unavailable"
-                ),
-                "Response Quality Score": "Not evaluated",
-                "Score Improvement": "Unavailable",
-                "Better Response": "Unavailable",
-                "Latency (Orig / Opt)": "Unavailable",
-                "Token Usage (Orig / Opt)": "Unavailable",
-                "Estimated Cost": "Unavailable",
-            }
-        )
-
-st.dataframe(pd.DataFrame(matrix_rows), use_container_width=True, hide_index=True)
 
 if not comp_results:
     render_empty_state(
         "No LLM responses evaluated yet",
-        "Select one or more LLMs above and click 'Run LLM Comparison' to evaluate responses and view charts.",
+        "Select at least 2 LLMs above and click 'Run LLM Comparison' to evaluate responses and view charts.",
         icon_name="git-compare-arrows",
     )
     st.stop()
+
+# Top summary strip: Winner Model, Avg Score Gain, Fastest Model
+winner_rec = max(comp_results, key=lambda r: float(r.get("overall_score") or 0.0))
+gains = [float(r["improvement"]) for r in comp_results if r.get("improvement") is not None]
+avg_gain = (sum(gains) / len(gains)) if gains else 0.0
+timed_recs = [r for r in comp_results if r.get("latency_opt_s") is not None]
+fastest_rec = min(timed_recs, key=lambda r: float(r["latency_opt_s"])) if timed_recs else None
+
+sum1, sum2, sum3 = st.columns(3)
+sum1.metric("Winner Model", f"{winner_rec['llm']} ({winner_rec.get('overall_score', 'N/A')}%)")
+sum2.metric("Avg Score Gain", f"{avg_gain:+.2f}")
+sum3.metric(
+    "Fastest Model",
+    f"{fastest_rec['llm']} ({float(fastest_rec['latency_opt_s']):.2f}s)" if fastest_rec else "Unavailable",
+)
+
+matrix_rows = []
+for r in comp_results:
+    lat_o = r.get("latency_orig_s")
+    lat_p = r.get("latency_opt_s")
+    if lat_o is not None and lat_p is not None:
+        lat_str = f"{lat_o:.2f}s / {lat_p:.2f}s"
+    else:
+        lat_str = "N/A"
+    tok_str = f"{r['est_tokens_orig']} / {r['est_tokens_opt']}"
+    matrix_rows.append(
+        {
+            "Model": f"{r['llm']} ({r['model_name']})",
+            "Mode": r["mode"],
+            "Response Score": f"{r['overall_score']}%" if r.get("overall_score") is not None else "N/A",
+            "Gain": f"{float(r['improvement']):+.2f}" if r.get("improvement") is not None else "N/A",
+            "Winner": str(r.get("better_response", "N/A")).title(),
+            "Latency": lat_str,
+            "Tokens": tok_str,
+            "Est. Cost": "N/A",
+        }
+    )
+
+st.dataframe(pd.DataFrame(matrix_rows), use_container_width=True, hide_index=True)
 
 # 3. Charts for Actual Evaluated Data
 st.subheader("Evaluated Response Charts")

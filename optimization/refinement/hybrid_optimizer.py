@@ -6,6 +6,7 @@ from optimization.candidate_generation.generator import generate_candidates
 from optimization.llm_rewriter.rewriter import rewrite_prompt_candidates
 from .gradient_refinement import gradient_inspired_refinement
 from .hyperparameters import MAX_ITERATIONS, QUALITY_THRESHOLD
+from .pattern_selector import apply_pattern_and_llm_adaptation, select_prompt_pattern
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ class HybridPromptOptimizer:
         prompt: str,
         task: str = "General",
         llm_provider_fn: Optional[Callable[[str], str]] = None,
+        target_llm: str = "Gemini",
     ) -> Dict[str, Any]:
         if not prompt or not prompt.strip():
             raise ValueError("Original prompt cannot be empty.")
@@ -41,6 +43,16 @@ class HybridPromptOptimizer:
         orig_score_data = calculate_prompt_score(orig_analysis)
         orig_score = float(orig_score_data["score"])
         weaknesses = detect_weaknesses(orig_analysis)
+
+        pattern_info = select_prompt_pattern(
+            prompt_text=prompt,
+            task_category=task,
+            weaknesses=weaknesses,
+            target_llm=target_llm,
+        )
+        selected_technique = pattern_info["technique"]
+        technique_rationale = pattern_info["rationale"]
+        normalized_llm = pattern_info["target_llm"]
 
         if orig_score >= self.quality_threshold:
             return {
@@ -52,7 +64,9 @@ class HybridPromptOptimizer:
                 "optimization_required": False,
                 "threshold_met": True,
                 "status_message": f"Original prompt already meets quality threshold ({orig_score:.1f} >= {self.quality_threshold:.1f}).",
-                "prompting_technique": "Zero-Shot",
+                "prompting_technique": selected_technique,
+                "technique_rationale": technique_rationale,
+                "target_llm": normalized_llm,
                 "iterations": 0,
                 "candidates_tested": 0,
                 "optimization_history": [],
@@ -63,8 +77,17 @@ class HybridPromptOptimizer:
             a = analyze_prompt(candidate_prompt)
             return float(calculate_prompt_score(a)["score"])
 
-        # A. Combine heuristic candidates + optional LLM rewriter candidates
+        # A. Combine pattern-adapted candidate + heuristic candidates + optional LLM rewriter candidates
         candidates = generate_candidates(prompt, weaknesses)
+        adapted_candidate = apply_pattern_and_llm_adaptation(
+            prompt_text=prompt,
+            technique=selected_technique,
+            task_category=task,
+            target_llm=normalized_llm,
+        )
+        if adapted_candidate not in candidates:
+            candidates.insert(0, adapted_candidate)
+
         llm_candidates = rewrite_prompt_candidates(
             original_prompt=prompt,
             weaknesses=weaknesses,
@@ -116,7 +139,9 @@ class HybridPromptOptimizer:
             "optimization_required": True,
             "threshold_met": threshold_met,
             "status_message": status_msg,
-            "prompting_technique": "Chain-of-Thought" if "step by step" in refined_prompt.lower() else "Zero-Shot",
+            "prompting_technique": selected_technique,
+            "technique_rationale": technique_rationale,
+            "target_llm": normalized_llm,
             "iterations": search_meta.get("iterations", 0),
             "candidates_tested": search_meta.get("evaluated_candidates", 0),
             "optimization_history": search_meta.get("history", []),

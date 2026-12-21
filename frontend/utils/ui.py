@@ -88,12 +88,11 @@ LUCIDE_PATHS = {
 # Exact ordered navigation specification: (view_key, label, lucide_icon_name, key_slug)
 NAV_ITEMS = [
     ("Dashboard", "Dashboard", "layout-dashboard", "nav_dashboard"),
-    ("New Optimization", "Optimize Prompt", "wand-sparkles", "nav_new_opt"),
-    ("Optimization Runs", "Optimization Results", "activity", "nav_opt_runs"),
-    ("LLM Comparison", "Compare Models", "git-compare-arrows", "nav_compare"),
-    ("API Console", "API Status", "terminal-square", "nav_api_console"),
-    ("History", "Saved Prompts", "history", "nav_history"),
-    ("Prompt Templates", "Templates", "library", "nav_templates"),
+    ("Optimization", "Optimization", "wand-sparkles", "nav_optimization"),
+    ("Compare Models", "Compare Models", "git-compare-arrows", "nav_compare"),
+    ("API Console", "API Console", "terminal-square", "nav_api_console"),
+    ("History", "History", "history", "nav_history"),
+    ("Prompt Templates", "Prompt Templates", "library", "nav_templates"),
     ("Settings", "Settings", "settings", "nav_settings"),
 ]
 
@@ -946,6 +945,33 @@ def inject_ui() -> None:
 def render_sidebar() -> None:
     active = st.session_state.get("active_view", "Dashboard")
     collapsed = bool(st.session_state.get("sidebar_collapsed", False))
+    st.markdown(
+        """
+        <style>
+        section[data-testid="stSidebar"],
+        section[data-testid="stSidebar"] > div:first-child,
+        section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+            overflow: hidden !important;
+        }
+        section[data-testid="stSidebar"] button,
+        section[data-testid="stSidebar"] button p,
+        section[data-testid="stSidebar"] .sb-brand-text,
+        section[data-testid="stSidebar"] .sb-nav-label {
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: clip !important;
+        }
+        section[data-testid="stMain"],
+        .main,
+        [data-testid="stAppViewContainer"] > section.main {
+            min-width: 0 !important;
+            flex: 1 !important;
+            overflow-x: hidden !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
     if collapsed:
         st.markdown(
             """
@@ -954,7 +980,8 @@ def render_sidebar() -> None:
                 min-width: 72px !important;
                 max-width: 72px !important;
                 width: 72px !important;
-                transition: width 0.2s ease;
+                overflow: hidden !important;
+                transition: width 0.18s ease;
             }
             section[data-testid="stSidebar"] > div:first-child,
             section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
@@ -963,14 +990,32 @@ def render_sidebar() -> None:
                 align-items: center !important;
                 padding-left: 0.45rem !important;
                 padding-right: 0.45rem !important;
+                overflow: hidden !important;
             }
             section[data-testid="stSidebar"] .sb-brand-text,
             section[data-testid="stSidebar"] .sb-nav-label,
-            section[data-testid="stSidebar"] .sb-header-divider {
+            section[data-testid="stSidebar"] .sb-header-divider,
+            section[data-testid="stSidebar"] button p {
                 display: none !important;
+                opacity: 0 !important;
                 height: 0 !important;
                 margin: 0 !important;
                 padding: 0 !important;
+            }
+            section[data-testid="stSidebar"] .st-key-sb_collapse_btn button,
+            section[data-testid="stSidebar"] .st-key-sb_collapse_btn button p {
+                display: flex !important;
+                visibility: visible !important;
+                opacity: 1 !important;
+                height: auto !important;
+                align-items: center !important;
+                justify-content: center !important;
+                color: #FFFFFF !important;
+                font-size: 16px !important;
+                font-weight: 700 !important;
+            }
+            section[data-testid="stSidebar"] .st-key-sb_collapse_btn button:hover {
+                background: rgba(255, 255, 255, 0.14) !important;
             }
             section[data-testid="stSidebar"] .sb-brand-card {
                 justify-content: center !important;
@@ -1053,7 +1098,7 @@ def render_sidebar() -> None:
             st.markdown('<div class="sb-nav-label">Workspace</div>', unsafe_allow_html=True)
 
         for idx, (view_key, label, _, key_slug) in enumerate(NAV_ITEMS):
-            if idx == 4 and not collapsed:
+            if idx == 3 and not collapsed:
                 st.markdown('<div class="sb-nav-label" style="margin-top:8px;">Resources &amp; Tools</div>', unsafe_allow_html=True)
             btn_type = "primary" if active == view_key else "secondary"
             btn_label = "" if collapsed else label
@@ -1084,6 +1129,8 @@ def render_sidebar() -> None:
                 st.session_state["authenticated"] = False
                 st.session_state["user"] = None
                 st.session_state["auth_token"] = None
+                st.session_state["_clear_auth_cookie"] = True
+                st.session_state["revealed_api_keys"] = {}
                 st.session_state["session_api_keys"] = {"openai": "", "gemini": "", "anthropic": "", "groq": ""}
                 for k in (
                     "prompt_name", "prompt", "examples", "analysis", "optimization",

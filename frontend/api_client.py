@@ -8,7 +8,7 @@ import streamlit as st
 
 DEFAULT_BASE_URL = os.environ.get("PROMPTOPT_API_URL", "http://localhost:8000")
 USE_MOCKS = os.environ.get("USE_MOCKS", "false").lower() in ("1", "true", "yes")
-TIMEOUT = 20
+TIMEOUT = 120
 
 LLM_OPTIONS = ["GPT", "Gemini", "Claude", "Llama"]
 MODEL_NAME_MAP = {
@@ -453,19 +453,33 @@ def delete_history_records(prompt_ids: List[int]) -> int:
     return deleted
 
 
-def get_saved_api_keys() -> Dict[str, bool]:
-    """GET /users/api-keys -> boolean map of providers saved encrypted on the signed-in account."""
+def get_saved_api_keys_detail() -> Dict[str, Dict[str, Any]]:
+    """GET /users/api-keys -> {provider: {configured: bool, masked_key: str|None}}."""
+    empty = {p: {"configured": False, "masked_key": None} for p in ("openai", "gemini", "anthropic", "groq")}
     if USE_MOCKS:
-        return {"openai": False, "gemini": False, "anthropic": False, "groq": False}
+        return empty
     try:
         if not st.session_state.get("authenticated") or not st.session_state.get("auth_token"):
-            return {"openai": False, "gemini": False, "anthropic": False, "groq": False}
+            return empty
     except Exception:
-        return {"openai": False, "gemini": False, "anthropic": False, "groq": False}
+        return empty
     data = _request("GET", "/users/api-keys")
-    if isinstance(data, dict):
-        return {k: bool(v) for k, v in data.items()}
-    return {"openai": False, "gemini": False, "anthropic": False, "groq": False}
+    if not isinstance(data, dict):
+        return empty
+    out: Dict[str, Dict[str, Any]] = {}
+    for p in ("openai", "gemini", "anthropic", "groq"):
+        val = data.get(p)
+        if isinstance(val, dict):
+            out[p] = {"configured": bool(val.get("configured", False)), "masked_key": val.get("masked_key")}
+        else:
+            out[p] = {"configured": bool(val), "masked_key": None}
+    return out
+
+
+def get_saved_api_keys() -> Dict[str, bool]:
+    """GET /users/api-keys -> boolean map of providers saved encrypted on the signed-in account."""
+    detail = get_saved_api_keys_detail()
+    return {k: bool(v.get("configured", False)) for k, v in detail.items()}
 
 
 def save_user_api_key(provider: str, api_key: str) -> Dict[str, Any]:
@@ -482,3 +496,12 @@ def delete_user_api_key(provider: str) -> Dict[str, Any]:
     if USE_MOCKS:
         return {"provider": p, "deleted": True}
     return _request("DELETE", f"/users/api-keys/{p}")
+
+
+def reveal_user_api_key(provider: str) -> Optional[str]:
+    """POST /users/api-keys/{provider}/reveal -> decrypt user's own key on explicit click."""
+    p = (provider or "").strip().lower()
+    if USE_MOCKS:
+        return None
+    data = _request("POST", f"/users/api-keys/{p}/reveal")
+    return data.get("api_key") if isinstance(data, dict) else None
