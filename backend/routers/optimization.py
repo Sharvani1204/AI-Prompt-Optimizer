@@ -1,4 +1,5 @@
 import logging
+import os
 from typing import Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 import database as db
@@ -27,23 +28,13 @@ logger = logging.getLogger("PromptOpt.Optimization")
 router = APIRouter(tags=["Prompt Optimization"])
 
 
-def _resolve_provider_key(provider_name: str, header_key: Optional[str], current_user) -> Optional[str]:
-    """Use X-LLM-API-Key header if provided; else decrypt user's saved DB key in memory."""
-    if header_key and header_key.strip():
-        return header_key.strip()
-    if current_user is not None:
-        encrypted = db.get_user_encrypted_api_key(current_user.id, provider_name)
-        if encrypted:
-            return decrypt_secret(encrypted)
-    return None
-
-
 _PROVIDER_ALIASES = {
     "gemini": "gemini",
     "openai": "openai",
     "gpt": "openai",
     "anthropic": "anthropic",
-    "claude": "anthropic",
+    "claude": "openrouter",
+    "openrouter": "openrouter",
     "groq": "groq",
     "llama": "groq",
 }
@@ -52,6 +43,7 @@ _PROVIDER_DEFAULTS = {
     "gemini": "gemini-3.5-flash-lite",
     "openai": "gpt-4o",
     "anthropic": "claude-sonnet-5",
+    "openrouter": os.environ.get("OPENROUTER_MODEL", "anthropic/claude-opus-5.6"),
     "groq": "openai/gpt-oss-20b",
 }
 
@@ -93,7 +85,7 @@ def health():
         "providers": {
             "openai": get_provider("gpt-4o").is_configured(),
             "gemini": get_provider("gemini-1.5-pro").is_configured(),
-            "anthropic": get_provider("claude-sonnet-5").is_configured(),
+            "anthropic": get_provider(os.environ.get("OPENROUTER_MODEL", "anthropic/claude-opus-5.6")).is_configured(),
             "groq": get_provider("openai/gpt-oss-20b").is_configured(),
         },
         "member_modules": {

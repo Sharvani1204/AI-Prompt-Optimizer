@@ -4,12 +4,14 @@ from .openai_provider import OpenAIProvider
 from .gemini_provider import GeminiProvider
 from .anthropic_provider import AnthropicProvider
 from .groq_provider import GroqProvider
+from .openrouter_provider import OpenRouterProvider
 
 PROVIDER_SUPPORTED_MODELS: Dict[str, List[str]] = {
     "openai": ["gpt-4o", "gpt-4o-mini"],
     "gemini": ["gemini-3.5-flash-lite", "gemini-1.5-pro", "gemini-1.5-flash"],
     "anthropic": ["claude-sonnet-5", "claude-3-haiku-20240307"],
     "groq": ["openai/gpt-oss-20b"],
+    "openrouter": ["anthropic/claude-opus-5.6"],
 }
 
 MODEL_TO_PROVIDER: Dict[str, str] = {
@@ -23,6 +25,7 @@ _PROVIDER_CLASSES = {
     "gemini": GeminiProvider,
     "anthropic": AnthropicProvider,
     "groq": GroqProvider,
+    "openrouter": OpenRouterProvider,
 }
 
 
