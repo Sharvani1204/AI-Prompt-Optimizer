@@ -305,6 +305,7 @@ def evaluate_responses(
     optimized_response: str,
     model_name: str = "gpt-4o",
     prompt_id: Optional[int] = None,
+    original_prompt: Optional[str] = None,
 ) -> Dict[str, Any]:
     """POST /evaluate -> Member 1 semantic similarity + structural comparison."""
     resolved_model = resolve_model_name(model_name)
@@ -331,6 +332,8 @@ def evaluate_responses(
     }
     if prompt_id is not None:
         payload["prompt_id"] = int(prompt_id)
+    if original_prompt and original_prompt.strip():
+        payload["original_prompt"] = original_prompt.strip()
     return _request("POST", "/evaluate", json=payload)
 
 

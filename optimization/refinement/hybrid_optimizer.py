@@ -1,4 +1,5 @@
 import logging
+import re
 from typing import Any, Callable, Dict, List, Optional
 from optimization.analysis import analyze_prompt, calculate_prompt_score, detect_weaknesses
 from optimization.bayesian_search.search import run_bayesian_search
@@ -9,6 +10,54 @@ from .hyperparameters import MAX_ITERATIONS, QUALITY_THRESHOLD
 from .pattern_selector import apply_pattern_and_llm_adaptation, select_prompt_pattern
 
 logger = logging.getLogger(__name__)
+
+
+_AUDIENCE_RE = re.compile(
+    r"\bfor\s+(?:a\s+|an\s+)?(peer\s+engineers?|beginners?|experts?|novices?|executives?|children|kids|students|senior\s+engineers?|developers?)\b",
+    re.IGNORECASE,
+)
+_BREVITY_ORIG_RE = re.compile(
+    r"\b(quick recap|brief|concise|short summary|in a nutshell|important topics only)\b",
+    re.IGNORECASE,
+)
+_LENGTHY_CAND_RE = re.compile(
+    r"\b(exhaustive|lengthy|comprehensive treatise|in-depth\s+\d{3,4}|2000[- ]word|1000\+?[- ]word)\b",
+    re.IGNORECASE,
+)
+_STOPWORDS = {
+    "what", "when", "where", "which", "with", "that", "this", "from", "your", "have",
+    "help", "cover", "only", "must", "quick", "recap", "important", "topics", "explain",
+    "about", "into", "using", "make", "give", "some", "more", "very", "just",
+}
+
+
+def preserves_intent(original_prompt: str, candidate_prompt: str) -> bool:
+    """Lightweight deterministic guardrail to reject candidates that invent an audience or contradict brevity/subject."""
+    orig = (original_prompt or "").strip()
+    cand = (candidate_prompt or "").strip()
+    if not cand:
+        return False
+    if cand == orig:
+        return True
+
+    # 1. Prevent invented target audience (ignores instructional 'Act as ...' roles)
+    orig_audiences = {m.lower() for m in _AUDIENCE_RE.findall(orig)}
+    cand_audiences = {m.lower() for m in _AUDIENCE_RE.findall(cand)}
+    if cand_audiences - orig_audiences:
+        return False
+
+    # 2. Preserve explicit brevity requirements
+    if _BREVITY_ORIG_RE.search(orig) and _LENGTHY_CAND_RE.search(cand):
+        return False
+
+    # 3. Preserve core subject tokens when present
+    orig_tokens = {t for t in re.findall(r"[a-z]{4,}", orig.lower()) if t not in _STOPWORDS}
+    if orig_tokens:
+        cand_low = cand.lower()
+        if not any(tok in cand_low for tok in orig_tokens):
+            return False
+
+    return True
 
 
 def _deduplicate_lines(text: str) -> str:
@@ -71,7 +120,7 @@ class HybridPromptOptimizer:
         technique_rationale = pattern_info["rationale"]
         normalized_llm = pattern_info["target_llm"]
 
-        if orig_score > self.quality_threshold:
+        if orig_score >= self.quality_threshold:
             return {
                 "original_prompt": prompt,
                 "original_score": orig_score,
@@ -80,7 +129,7 @@ class HybridPromptOptimizer:
                 "improvement": 0.0,
                 "optimization_required": False,
                 "threshold_met": True,
-                "status_message": f"Original prompt already meets quality threshold ({orig_score:.1f} > {self.quality_threshold:.1f}).",
+                "status_message": f"Original prompt already meets quality threshold ({orig_score:.1f} >= {self.quality_threshold:.1f}).",
                 "prompting_technique": selected_technique,
                 "technique_rationale": technique_rationale,
                 "target_llm": normalized_llm,
@@ -132,6 +181,12 @@ class HybridPromptOptimizer:
                 provider_rewrite = lc.prompt
                 provider_rewrite_score = lc_score
 
+        # Filter candidates through intent-preservation guardrail; always retain original prompt as fallback
+        candidates = [c for c in candidates if preserves_intent(prompt, c)]
+        if prompt.strip() not in candidates:
+            candidates.insert(0, prompt.strip())
+            candidate_sources[prompt.strip()] = "heuristic"
+
         # B. Bayesian Search
         best_candidate, bayesian_score, search_meta = run_bayesian_search(
             candidates=candidates,
@@ -167,7 +222,7 @@ class HybridPromptOptimizer:
             best_llm_score = -float("inf")
             for lc in llm_candidates:
                 cand_txt = (lc.prompt or "").strip()
-                if not cand_txt:
+                if not cand_txt or not preserves_intent(prompt, cand_txt):
                     continue
                 try:
                     sc = float(evaluator_fn(cand_txt))

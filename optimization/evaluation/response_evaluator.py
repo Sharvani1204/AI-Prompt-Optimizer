@@ -77,7 +77,24 @@ def score_coherence(text: str) -> float:
     score = base_score + transition_bonus - penalty
     return round(max(0.1, min(score, 1.0)), 2)
 
-def score_completeness(text: str) -> float:
+_BREVITY_PHRASES = (
+    "quick recap",
+    "brief",
+    "concise",
+    "short summary",
+    "in a nutshell",
+    "important topics only",
+)
+
+
+def _requests_brevity(prompt: Optional[str]) -> bool:
+    if not prompt:
+        return False
+    low = prompt.lower()
+    return any(phrase in low for phrase in _BREVITY_PHRASES)
+
+
+def score_completeness(text: str, brevity_requested: bool = False) -> float:
     """
     Heuristically estimates response completeness.
     Analyzes word count and structural features like lists, markdown headers, and formatting.
@@ -89,15 +106,25 @@ def score_completeness(text: str) -> float:
     words = clean_text.split()
     word_count = len(words)
 
-    # Length reward (up to 0.5) - sweet spot is 100-400 words
-    if word_count < 15:
-        len_score = 0.1
-    elif word_count < 50:
-        len_score = 0.3
-    elif 100 <= word_count <= 400:
-        len_score = 0.5
+    if brevity_requested:
+        if word_count < 15:
+            len_score = 0.1
+        elif word_count < 30:
+            len_score = 0.3
+        elif word_count <= 200:
+            len_score = 0.5
+        else:
+            len_score = 0.4
     else:
-        len_score = 0.4  # slight penalty for excessive verbosity
+        # Length reward (up to 0.5) - sweet spot is 100-400 words
+        if word_count < 15:
+            len_score = 0.1
+        elif word_count < 50:
+            len_score = 0.3
+        elif 100 <= word_count <= 400:
+            len_score = 0.5
+        else:
+            len_score = 0.4  # slight penalty for excessive verbosity
 
     # Structure reward: list items, markdown titles, code blocks (up to 0.4)
     structure_score = 0.0
@@ -192,7 +219,11 @@ def score_accuracy(text: str) -> float:
 
 # --- CORE PUBLIC INTERFACE ---
 
-def evaluate_response(original_response: str, optimized_response: str) -> Dict[str, Any]:
+def evaluate_response(
+    original_response: str,
+    optimized_response: str,
+    original_prompt: Optional[str] = None,
+) -> Dict[str, Any]:
     """
     Compares the quality of the original response versus the optimized response.
     
@@ -257,7 +288,8 @@ def evaluate_response(original_response: str, optimized_response: str) -> Dict[s
     # Subjective metrics for Original response
     relevance_orig = 1.0  # reference relevance to itself is 1.0
     accuracy_orig = score_accuracy(orig_stripped)
-    completeness_orig = score_completeness(orig_stripped)
+    brevity = _requests_brevity(original_prompt)
+    completeness_orig = score_completeness(orig_stripped, brevity_requested=brevity)
     coherence_orig = score_coherence(orig_stripped)
     helpfulness_orig = score_helpfulness(orig_stripped)
     similarity_orig = 1.0  # similarity to itself is 1.0
@@ -265,7 +297,7 @@ def evaluate_response(original_response: str, optimized_response: str) -> Dict[s
     # Subjective metrics for Optimized response
     relevance_opt = score_relevance(opt_stripped, orig_stripped)
     accuracy_opt = score_accuracy(opt_stripped)
-    completeness_opt = score_completeness(opt_stripped)
+    completeness_opt = score_completeness(opt_stripped, brevity_requested=brevity)
     coherence_opt = score_coherence(opt_stripped)
     helpfulness_opt = score_helpfulness(opt_stripped)
     similarity_opt = semantic_sim

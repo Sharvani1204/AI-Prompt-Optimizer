@@ -6,7 +6,6 @@ from database.models import PromptRecord
 from optimization.analysis import analyze_prompt, calculate_prompt_score, detect_weaknesses
 from optimization.evaluation import evaluate_response
 from optimization.refinement import HybridPromptOptimizer
-from backend.crypto import decrypt_secret
 from backend.providers import get_provider
 from backend.providers.factory import resolve_model_provider
 from backend.schemas import (
@@ -143,7 +142,6 @@ def analyze_endpoint(request: AnalyzeRequest, current_user=Depends(get_optional_
 def optimize_endpoint(
     request: OptimizeRequest,
     current_user=Depends(get_optional_user),
-    x_llm_api_key: Optional[str] = Header(default=None, alias="X-LLM-API-Key"),
 ):
     try:
         prompt_id: Optional[int] = request.prompt_id
@@ -164,8 +162,7 @@ def optimize_endpoint(
                 detail=f"Model '{target_model}' ({model_provider}) does not match provider '{normalized_provider}'.",
             )
         provider_name = normalized_provider
-        per_request_key = _resolve_provider_key(provider_name, x_llm_api_key, current_user)
-        provider = get_provider(target_model, api_key=per_request_key)
+        provider = get_provider(target_model)
         llm_rewriter_used = provider.is_configured()
 
         def _llm_provider_fn(meta_prompt: str) -> str:
@@ -248,19 +245,16 @@ def generate_endpoint(
     request: GenerateRequest,
     http_request: Request,
     current_user=Depends(get_optional_user),
-    x_llm_api_key: Optional[str] = Header(default=None, alias="X-LLM-API-Key"),
 ):
     enforce_guest_rate_limit(http_request, is_authenticated=bool(current_user))
     try:
         provider_name = _model_to_provider_name(request.model_name)
         if provider_name is None:
             raise HTTPException(status_code=400, detail=f"Unsupported model name '{request.model_name}'.")
-        per_request_key = _resolve_provider_key(provider_name, x_llm_api_key, current_user)
         res = generate_llm_response_with_meta(
             prompt=request.prompt,
             model_name=request.model_name,
             is_optimized=request.is_optimized,
-            api_key=per_request_key,
         )
         if res.error:
             raise HTTPException(status_code=502, detail=res.error)
@@ -293,6 +287,7 @@ def evaluate_endpoint(request: EvaluateRequest, current_user=Depends(get_optiona
         eval_report = evaluate_response(
             original_response=request.original_response,
             optimized_response=request.optimized_response,
+            original_prompt=request.original_prompt,
         )
 
         if request.prompt_id is not None:

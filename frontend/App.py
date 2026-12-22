@@ -535,7 +535,6 @@ VIEW_DISPATCH = {
     "Compare Models": lambda: runpy.run_path(str(BASE_DIR / "pages" / "3_Compare.py"), run_name="__main__"),
     "Prompt Templates": lambda: runpy.run_path(str(BASE_DIR / "pages" / "6_Prompt_Templates.py"), run_name="__main__"),
     "History": lambda: runpy.run_path(str(BASE_DIR / "pages" / "4_History.py"), run_name="__main__"),
-    "API Console": lambda: runpy.run_path(str(BASE_DIR / "pages" / "5_API_Console.py"), run_name="__main__"),
     "Settings": lambda: runpy.run_path(str(BASE_DIR / "pages" / "Settings.py"), run_name="__main__"),
     "Profile": render_profile,
     "Auth": render_auth_page,

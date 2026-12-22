@@ -73,6 +73,7 @@ class EvaluateRequest(BaseModel):
     model_name: str = Field("gpt-4o", description="Model used for generation")
     original_response: str = Field(..., description="Output from original prompt")
     optimized_response: str = Field(..., description="Output from optimized prompt")
+    original_prompt: Optional[str] = Field(None, description="Optional original prompt for intent-aware evaluation")
 
 
 class EvaluateResponse(BaseModel):

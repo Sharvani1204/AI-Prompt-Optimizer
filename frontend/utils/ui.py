@@ -90,7 +90,6 @@ NAV_ITEMS = [
     ("Dashboard", "Dashboard", "layout-dashboard", "nav_dashboard"),
     ("Optimization", "Optimization", "wand-sparkles", "nav_optimization"),
     ("Compare Models", "Compare Models", "git-compare-arrows", "nav_compare"),
-    ("API Console", "API Console", "terminal-square", "nav_api_console"),
     ("History", "History", "history", "nav_history"),
     ("Prompt Templates", "Prompt Templates", "library", "nav_templates"),
     ("Settings", "Settings", "settings", "nav_settings"),

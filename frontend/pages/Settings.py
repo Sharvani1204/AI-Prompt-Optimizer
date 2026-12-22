@@ -14,21 +14,13 @@ saved = dict(st.session_state.get("settings") or DEFAULT_SETTINGS)
 is_signed_in = bool(st.session_state.get("authenticated") and st.session_state.get("auth_token"))
 user = st.session_state.get("user") or {}
 
-# Check real provider connection status (never treat unconfigured providers as connected)
-saved_account_keys = {"openai": False, "gemini": False, "anthropic": False, "groq": False}
-if is_signed_in:
-    try:
-        saved_account_keys = api_client.get_saved_api_keys()
-    except api_client.APIClientError:
-        pass
-session_keys = st.session_state.get("session_api_keys") or {}
-
+# Check real provider availability from backend /health
+provider_status = api_client.get_provider_status(api_client.get_base_url())
 provider_id_map = api_client.PROVIDER_KEY_MAP
 connected_llms = [
     llm
     for llm in api_client.LLM_OPTIONS
-    if saved_account_keys.get(provider_id_map.get(llm, ""), False)
-    or bool(session_keys.get(provider_id_map.get(llm, ""), "").strip())
+    if bool(provider_status.get(provider_id_map.get(llm, ""), False))
 ]
 
 # Top action bar (Save / Reset)
@@ -56,10 +48,7 @@ if st.session_state.get("settings_confirm_reset"):
 with st.container(border=True):
     st.markdown('<div class="po-card-title">Model &amp; Optimization Preferences</div>', unsafe_allow_html=True)
     if not connected_llms:
-        st.info("No connected AI provider available. Please connect a provider through the API Console.")
-        if st.button("Open API Console", key="settings_open_console_empty"):
-            st.session_state["active_view"] = "API Console"
-            st.rerun()
+        st.info("No AI provider is currently configured on the backend.")
         chosen_llm = saved.get("default_llm", "Gemini")
     else:
         cur_llm = saved.get("default_llm", connected_llms[0])
@@ -82,7 +71,7 @@ with st.container(border=True):
 
     disconnected = [llm for llm in api_client.LLM_OPTIONS if llm not in connected_llms]
     if disconnected:
-        st.caption(f"Disconnected providers: {', '.join(disconnected)}. Connect them in **API Console**.")
+        st.caption(f"Unavailable providers: {', '.join(disconnected)}.")
 
 # 2. Optimization Parameters
 with st.container(border=True):
@@ -171,13 +160,9 @@ if act_m.button("Save Changes", type="primary", use_container_width=True, disabl
 # 4. Privacy & Data Management
 with st.container(border=True):
     st.markdown('<div class="po-card-title">Privacy &amp; Data Management</div>', unsafe_allow_html=True)
-    st.markdown("Your AI provider credentials are managed securely through the **API Console**.")
-    d1, d2, _ = st.columns([1.0, 1.0, 2.0])
-    if d1.button("Manage History", use_container_width=True):
+    st.markdown("AI provider credentials are managed securely on the backend.")
+    if st.button("Manage History"):
         st.session_state["active_view"] = "History"
-        st.rerun()
-    if d2.button("Open API Console", key="settings_open_console_priv", use_container_width=True):
-        st.session_state["active_view"] = "API Console"
         st.rerun()
 
 # 5. Account Preferences

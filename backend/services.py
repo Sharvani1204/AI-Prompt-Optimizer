@@ -34,27 +34,12 @@ def generate_llm_response_with_meta(
     if provider.is_configured():
         return provider.generate(prompt=prompt, model_name=model_name)
 
-    if is_optimized:
-        sim_text = (
-            f"### Executive Overview & Technical Specifications\n\n"
-            f"Based on the structured requirements provided in your optimized query, here is the comprehensive breakdown:\n\n"
-            f"#### 1. Core Principles & Architecture\n"
-            f"- **Systematic Execution**: Addressing the core objective with high specificity and depth.\n"
-            f"- **Contextual Anchoring**: Incorporating domain constraints and targeted problem framing.\n\n"
-            f"*[Simulated {model_name} response — no API key configured]*"
-        )
-    else:
-        sim_text = (
-            f"Machine learning and AI concepts generally involve training algorithms on data to make predictions. "
-            f"Let me know if you need more details on this topic.\n\n"
-            f"*[Simulated {model_name} response — no API key configured]*"
-        )
-
     return ProviderResult(
         provider=provider.provider_name,
         model_name=model_name,
-        text=sim_text,
-        is_simulated=True,
+        text="",
+        is_simulated=False,
+        error=f"{provider.provider_name.title()} provider is not configured on the backend.",
     )
 
 

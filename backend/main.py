@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 import database as db
 from backend.config import APP_DESCRIPTION, APP_TITLE, APP_VERSION, CORS_ORIGINS
-from backend.routers import auth, optimization, user_keys
+from backend.routers import auth, optimization
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
@@ -25,7 +25,6 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(optimization.router)
-app.include_router(user_keys.router)
 
 if __name__ == "__main__":
     import uvicorn

@@ -105,30 +105,18 @@ with st.container(border=True):
         default=[default_llm] if default_llm in all_llms else ["GPT"],
     )
 
-    # Show provider execution mode from account-saved keys (Signed In) + browser session_api_keys (Guest)
-    is_signed_in = bool(st.session_state.get("authenticated") and st.session_state.get("auth_token"))
-    saved_account_keys = {"openai": False, "gemini": False, "anthropic": False, "groq": False}
-    if is_signed_in:
-        try:
-            saved_account_keys = api_client.get_saved_api_keys()
-        except api_client.APIClientError:
-            pass
-
+    # Show provider availability from backend /health
+    provider_status = api_client.get_provider_status(api_client.get_base_url())
     mode_badges = []
     for llm in all_llms:
         pid = api_client.PROVIDER_KEY_MAP.get(llm, llm.lower())
-        has_account = is_signed_in and bool(saved_account_keys.get(pid, False))
-        has_session = bool(api_client.get_session_llm_key(llm))
-        if has_account:
-            mode_badges.append(f'<span class="po-pill po-pill-ok">{llm}: Connected (Account Key)</span>')
-        elif has_session:
-            mode_badges.append(f'<span class="po-pill po-pill-ok">{llm}: Connected (Session Key)</span>')
+        if bool(provider_status.get(pid, False)):
+            mode_badges.append(f'<span class="po-pill po-pill-ok">{llm}: Available</span>')
         else:
-            mode_badges.append(f'<span class="po-pill po-pill-warn">{llm}: Simulated</span>')
+            mode_badges.append(f'<span class="po-pill po-pill-warn">{llm}: Unavailable</span>')
     st.markdown("".join(mode_badges), unsafe_allow_html=True)
     st.caption(
-        "Signed-in users automatically use their encrypted account-saved API keys; "
-        "Guest Mode uses session-only keys from API Console. Providers without a key use simulated fallback responses."
+        "Provider availability is managed by the backend environment configuration."
     )
 
     if len(selected_llms) < 2:
@@ -164,35 +152,26 @@ if run_clicked:
 
                 for llm in selected_llms:
                     model_id = api_client.resolve_model_name(llm)
-                    session_key = api_client.get_session_llm_key(llm)
 
                     gen_orig = api_client.generate_response(
                         prompt=orig_prompt,
                         model_name=llm,
                         is_optimized=False,
-                        api_key=session_key,
                     )
                     gen_opt = api_client.generate_response(
                         prompt=opt_prompt,
                         model_name=llm,
                         is_optimized=True,
-                        api_key=session_key,
                     )
                     ev = api_client.evaluate_responses(
                         original_response=gen_orig.get("response_text", ""),
                         optimized_response=gen_opt.get("response_text", ""),
                         model_name=model_id,
                         prompt_id=active_prompt_id,
+                        original_prompt=orig_prompt,
                     )
 
-                    is_live = not bool(gen_opt.get("is_simulated", False))
-                    pid = api_client.PROVIDER_KEY_MAP.get(llm, llm.lower())
-                    has_account = is_signed_in and bool(saved_account_keys.get(pid, False))
-                    mode_label = (
-                        "Connected (Account Key)"
-                        if (is_live and has_account)
-                        else ("Connected (Session Key)" if is_live else "Simulated")
-                    )
+                    mode_label = "Connected" if not bool(gen_opt.get("is_simulated", False)) else "Unavailable"
                     results.append(
                         {
                             "llm": llm,

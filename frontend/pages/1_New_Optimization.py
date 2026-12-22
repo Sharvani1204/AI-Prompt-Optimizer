@@ -90,19 +90,13 @@ if active_llm not in llm_options:
 st.session_state["target_llm"] = active_llm
 
 provider_id = api_client.PROVIDER_KEY_MAP.get(active_llm, active_llm.lower())
-session_llm_key = api_client.get_session_llm_key(active_llm)
-saved_account_keys = {"openai": False, "gemini": False, "anthropic": False, "groq": False}
+provider_status = api_client.get_provider_status(api_client.get_base_url())
+has_key = bool(provider_status.get(provider_id, False))
 is_signed_in = bool(st.session_state.get("authenticated") and st.session_state.get("auth_token"))
-if is_signed_in:
-    try:
-        saved_account_keys = api_client.get_saved_api_keys()
-    except api_client.APIClientError:
-        pass
-has_key = bool(session_llm_key) or bool(saved_account_keys.get(provider_id, False))
 target_badge = (
-    f'<span class="po-pill po-pill-ok">Target LLM: {escape(active_llm)} · Key Ready</span>'
+    f'<span class="po-pill po-pill-ok">Target LLM: {escape(active_llm)} · Available</span>'
     if has_key
-    else f'<span class="po-pill po-pill-warn">Target LLM: {escape(active_llm)} · No Session Key</span>'
+    else f'<span class="po-pill po-pill-warn">Target LLM: {escape(active_llm)} · Unavailable</span>'
 )
 st.markdown(
     f'<div style="margin-bottom:12px;">'
@@ -112,7 +106,7 @@ st.markdown(
 )
 if not has_key:
     st.info(
-        f"No API key found for **{active_llm}**. Please add your key in **API Console** before clicking Optimize."
+        f"**{active_llm}** is currently unavailable on the backend. Please select an available provider."
     )
 
 with st.container(border=True):
@@ -243,7 +237,7 @@ if optimize_clicked:
         st.warning("Please enter a prompt before clicking Optimize.")
     elif not has_key:
         st.error(
-            f"No API key found for **{active_llm}**. Please add your key in **API Console** before clicking Optimize."
+            f"**{active_llm}** is currently unavailable on the backend. Please select an available provider."
         )
     else:
         effective_prompt = _compose_effective_prompt(
@@ -411,8 +405,18 @@ if session_runs or active_opt:
                     key="opt_res_orig_view",
                 )
             with oc2:
-                st.markdown(f"**Optimized Prompt** (`{opt_s:.1f} / 100`)")
+                st.markdown(f"**Final Optimized Output** (`{opt_s:.1f} / 100`)")
                 st.code(active_opt.get("optimized_prompt", ""), language="text", wrap_lines=True)
+
+            prov_gen = active_opt.get("provider_rewrite")
+            prov_score = active_opt.get("provider_rewrite_score")
+            with st.container(border=True):
+                score_suffix = f" · `{float(prov_score):.1f} / 100`" if prov_score is not None else ""
+                st.markdown(f"**Provider-Generated Output** ({escape(str(adapted_llm))}{score_suffix})")
+                if prov_gen:
+                    st.code(prov_gen, language="text", wrap_lines=True)
+                else:
+                    st.caption("No provider-generated rewrite was returned for this run.")
 
             ab1, ab2 = st.columns([1.0, 1.0])
             if ab1.button("Reuse Optimized Prompt", use_container_width=True, key="opt_res_reuse_btn"):
