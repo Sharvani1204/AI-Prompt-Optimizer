@@ -17,7 +17,7 @@ class OpenAIProvider(BaseLLMProvider):
         self,
         prompt: str,
         model_name: str = "gpt-4o",
-        max_tokens: int = 800,
+        max_tokens: int = 4096,
         temperature: float = 0.7,
         response_mime_type: Optional[str] = None,
     ) -> ProviderResult:

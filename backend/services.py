@@ -32,7 +32,7 @@ def generate_llm_response_with_meta(
     """
     provider = get_provider(model_name=model_name, api_key=api_key)
     if provider.is_configured():
-        return provider.generate(prompt=prompt, model_name=model_name)
+        return provider.generate(prompt=prompt, model_name=model_name, max_tokens=4096)
 
     return ProviderResult(
         provider=provider.provider_name,

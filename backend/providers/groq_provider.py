@@ -18,7 +18,7 @@ class GroqProvider(BaseLLMProvider):
         self,
         prompt: str,
         model_name: str = "openai/gpt-oss-20b",
-        max_tokens: int = 800,
+        max_tokens: int = 4096,
         temperature: float = 0.7,
         response_mime_type: Optional[str] = None,
     ) -> ProviderResult:
@@ -54,8 +54,11 @@ class GroqProvider(BaseLLMProvider):
             elapsed = (time.perf_counter() - t0) * 1000.0
             choices = data.get("choices") or []
             text = (choices[0].get("message") or {}).get("content", "") if choices else ""
+            finish_reason = choices[0].get("finish_reason") if choices else None
             if not text or not text.strip():
                 return ProviderResult(provider=self.provider_name, model_name=model_name, text="", latency_ms=round(elapsed, 2), error="Groq returned an empty response.")
+            if finish_reason == "length":
+                text = f"{text.rstrip()}\n\n*[Note: Response reached the max token limit.]*"
             usage = data.get("usage") or {}
             return ProviderResult(
                 provider=self.provider_name,

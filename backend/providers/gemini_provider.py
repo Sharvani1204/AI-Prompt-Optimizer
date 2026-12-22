@@ -21,7 +21,7 @@ class GeminiProvider(BaseLLMProvider):
         self,
         prompt: str,
         model_name: str = "gemini-3.5-flash-lite",
-        max_tokens: int = 800,
+        max_tokens: int = 4096,
         temperature: float = 0.7,
         response_mime_type: Optional[str] = None,
     ) -> ProviderResult:
