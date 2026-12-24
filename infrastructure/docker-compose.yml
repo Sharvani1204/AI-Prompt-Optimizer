@@ -24,9 +24,6 @@ services:
       - ../.env
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-promptopt@123}
-      PROMPTOPT_DB_PATH: /app/data/promptopt.db
-    volumes:
-      - ../promptopt.db:/app/data/promptopt.db:ro
     depends_on:
       postgres:
         condition: service_healthy

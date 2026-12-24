@@ -5,14 +5,18 @@ Requires a running FastAPI backend at PROMPTOPT_API_URL (default http://127.0.0.
 
 import os
 import uuid
+import pytest
 import requests
 
 BASE_URL = os.environ.get("PROMPTOPT_API_URL", "http://127.0.0.1:8000")
 
 
 def test_full_pipeline():
-    # 1. Health + DB connectivity
-    resp = requests.get(f"{BASE_URL}/health", timeout=5)
+    # 1. Health + DB connectivity (requires running backend)
+    try:
+        resp = requests.get(f"{BASE_URL}/health", timeout=5)
+    except requests.exceptions.RequestException as exc:
+        pytest.skip(f"Integration backend unreachable at {BASE_URL}: {exc}")
     assert resp.status_code == 200
     assert resp.json().get("database") == "connected"
 

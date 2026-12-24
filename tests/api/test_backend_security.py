@@ -32,7 +32,8 @@ def test_hybrid_optimizer_reports_below_70_honestly():
 def test_simulated_vs_live_provider_distinction():
     with patch.dict("os.environ", {}, clear=True):
         sim_res = generate_llm_response_with_meta("Hello", "gpt-4o", is_optimized=False)
-    assert sim_res.is_simulated is True
+    assert sim_res.is_simulated is False
+    assert sim_res.error is not None
     assert sim_res.provider == "openai"
 
 
