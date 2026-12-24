@@ -17,7 +17,7 @@ class AnthropicProvider(BaseLLMProvider):
     def generate(
         self,
         prompt: str,
-        model_name: str = "claude-sonnet-5",
+        model_name: str = "claude-sonnet-4-20250514",
         max_tokens: int = 4096,
         temperature: float = 0.7,
         response_mime_type: Optional[str] = None,

@@ -14,7 +14,7 @@ LLM_OPTIONS = ["GPT", "Gemini", "Claude", "Llama"]
 MODEL_NAME_MAP = {
     "GPT": "gpt-4o",
     "Gemini": "gemini-3.5-flash-lite",
-    "Claude": "anthropic/claude-opus-5.6",
+    "Claude": "claude-sonnet-4-20250514",
     "Llama": "openai/gpt-oss-20b",
 }
 PROVIDER_ENV_MAP = {

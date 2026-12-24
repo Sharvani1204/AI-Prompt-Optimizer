@@ -33,8 +33,7 @@ _PROVIDER_ALIASES = {
     "openai": "openai",
     "gpt": "openai",
     "anthropic": "anthropic",
-    "claude": "openrouter",
-    "openrouter": "openrouter",
+    "claude": "anthropic",
     "groq": "groq",
     "llama": "groq",
 }
@@ -42,8 +41,7 @@ _PROVIDER_ALIASES = {
 _PROVIDER_DEFAULTS = {
     "gemini": "gemini-3.5-flash-lite",
     "openai": "gpt-4o",
-    "anthropic": "claude-sonnet-5",
-    "openrouter": os.environ.get("OPENROUTER_MODEL", "anthropic/claude-opus-5.6"),
+    "anthropic": "claude-sonnet-4-20250514",
     "groq": "openai/gpt-oss-20b",
 }
 
@@ -85,7 +83,7 @@ def health():
         "providers": {
             "openai": get_provider("gpt-4o").is_configured(),
             "gemini": get_provider("gemini-1.5-pro").is_configured(),
-            "anthropic": get_provider(os.environ.get("OPENROUTER_MODEL", "anthropic/claude-opus-5.6")).is_configured(),
+            "anthropic": get_provider("claude-sonnet-4-20250514").is_configured(),
             "groq": get_provider("openai/gpt-oss-20b").is_configured(),
         },
         "member_modules": {
