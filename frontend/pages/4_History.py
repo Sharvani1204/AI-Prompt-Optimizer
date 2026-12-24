@@ -62,7 +62,7 @@ def _derive_provider(rec: Dict[str, Any]) -> str:
     if "claude" in low or "anthropic" in low:
         return "Anthropic"
     if "llama" in low or "groq" in low:
-        return "Groq"
+        return "Llama"
     return "Unspecified"
 
 

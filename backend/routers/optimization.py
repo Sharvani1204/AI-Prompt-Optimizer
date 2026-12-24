@@ -42,7 +42,7 @@ _PROVIDER_DEFAULTS = {
     "gemini": "gemini-3.5-flash-lite",
     "openai": "gpt-4o",
     "anthropic": "claude-sonnet-4-20250514",
-    "groq": "openai/gpt-oss-20b",
+    "groq": "llama-3.1-8b-instant",
 }
 
 
@@ -84,7 +84,7 @@ def health():
             "openai": get_provider("gpt-4o").is_configured(),
             "gemini": get_provider("gemini-1.5-pro").is_configured(),
             "anthropic": get_provider("claude-sonnet-4-20250514").is_configured(),
-            "groq": get_provider("openai/gpt-oss-20b").is_configured(),
+            "groq": get_provider("llama-3.1-8b-instant").is_configured(),
         },
         "member_modules": {
             "member1": "active",
@@ -247,7 +247,12 @@ def generate_endpoint(
             is_optimized=request.is_optimized,
         )
         if res.error:
-            raise HTTPException(status_code=502, detail=res.error)
+            low_err = res.error.lower()
+            if "auth_error" in low_err or "401" in low_err or "unauthorized" in low_err:
+                raise HTTPException(status_code=401, detail={"error": "auth_error", "message": res.error})
+            if "rate_limit" in low_err or "429" in low_err or "quota" in low_err:
+                raise HTTPException(status_code=429, detail={"error": "rate_limit", "message": res.error})
+            raise HTTPException(status_code=502, detail={"error": "provider_error", "message": res.error})
         return GenerateResponse(
             provider=res.provider,
             model_name=res.model_name,

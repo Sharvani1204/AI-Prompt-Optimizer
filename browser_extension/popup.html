@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>PromptOpt Workbench</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <h3>PromptOpt Workbench</h3>
+  <textarea id="promptInput" rows="4" placeholder="Paste or enter your prompt..."></textarea>
+  <div class="row">
+    <label for="provider">Target LLM</label>
+    <select id="provider">
+      <option value="gemini">Gemini</option>
+      <option value="groq">Llama (llama-3.1-8b-instant)</option>
+      <option value="openai">OpenAI (gpt-4o)</option>
+      <option value="anthropic">Claude</option>
+    </select>
+  </div>
+  <div class="actions">
+    <button id="analyzeBtn">Analyze</button>
+    <button id="optimizeBtn" class="primary">Optimize</button>
+  </div>
+  <div id="status" class="status"></div>
+  <textarea id="output" rows="4" placeholder="Optimized prompt will appear here..." readonly></textarea>
+  <button id="copyBtn" class="full">Copy Optimized Prompt</button>
+  <script src="popup.js"></script>
+</body>
+</html>

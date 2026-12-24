@@ -17,14 +17,14 @@ PROVIDER_DEFAULT_MODELS: Dict[str, str] = {
     "openai": "gpt-4o",
     "gemini": "gemini-3.5-flash-lite",
     "anthropic": "claude-sonnet-5",
-    "groq": "openai/gpt-oss-20b",
+    "groq": "llama-3.1-8b-instant",
 }
 
 PROVIDER_SUPPORTED_MODELS: Dict[str, list[str]] = {
     "openai": ["gpt-4o", "gpt-4o-mini"],
     "gemini": ["gemini-3.5-flash-lite", "gemini-1.5-pro", "gemini-1.5-flash"],
     "anthropic": ["claude-sonnet-5", "claude-3-haiku-20240307"],
-    "groq": ["openai/gpt-oss-20b"],
+    "groq": ["llama-3.1-8b-instant"],
 }
 
 

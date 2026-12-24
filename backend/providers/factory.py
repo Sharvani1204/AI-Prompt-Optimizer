@@ -9,7 +9,7 @@ PROVIDER_SUPPORTED_MODELS: Dict[str, List[str]] = {
     "openai": ["gpt-4o", "gpt-4o-mini"],
     "gemini": ["gemini-3.5-flash-lite", "gemini-1.5-pro", "gemini-1.5-flash"],
     "anthropic": ["claude-sonnet-4-20250514", "claude-3-haiku-20240307"],
-    "groq": ["openai/gpt-oss-20b"],
+    "groq": ["llama-3.1-8b-instant"],
 }
 
 MODEL_TO_PROVIDER: Dict[str, str] = {

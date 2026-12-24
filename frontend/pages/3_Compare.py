@@ -17,7 +17,7 @@ init_session_state()
 
 render_header(
     "Compare Models",
-    "Compare prompt quality, evaluated response quality, latency, and token metrics across GPT, Gemini, Claude, and Llama.",
+    "Compare prompt quality, evaluated response quality, latency, and token metrics across OpenAI, Gemini, Claude, and Llama.",
     icon_name="git-compare-arrows",
 )
 
@@ -98,11 +98,13 @@ with st.container(border=True):
         opt_prompt = st.text_area("Optimized Prompt", value=opt_prompt, height=130, placeholder="Enter optimized prompt...")
 
     all_llms = api_client.LLM_OPTIONS
-    default_llm = st.session_state.get("target_llm", "GPT")
+    default_llm = st.session_state.get("target_llm", "OpenAI")
+    if default_llm == "GPT":
+        default_llm = "OpenAI"
     selected_llms = st.multiselect(
         "Target LLMs to Compare",
         options=all_llms,
-        default=[default_llm] if default_llm in all_llms else ["GPT"],
+        default=[default_llm] if default_llm in all_llms else ["OpenAI"],
     )
 
     # Show provider availability from backend /health

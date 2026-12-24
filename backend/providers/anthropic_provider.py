@@ -48,6 +48,10 @@ class AnthropicProvider(BaseLLMProvider):
                 json=payload,
                 timeout=self.timeout,
             )
+            if resp.status_code in (401, 403):
+                return ProviderResult(provider=self.provider_name, model_name=model_name, text="", error="auth_error: Anthropic/Claude API key is invalid or unauthorized (401).")
+            if resp.status_code == 429:
+                return ProviderResult(provider=self.provider_name, model_name=model_name, text="", error="rate_limit: Anthropic/Claude rate limit or quota exceeded (429).")
             resp.raise_for_status()
             data = resp.json()
             elapsed = (time.perf_counter() - t0) * 1000.0

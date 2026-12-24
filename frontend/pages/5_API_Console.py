@@ -6,8 +6,8 @@ import api_client
 PROVIDERS = [
     {
         "id": "openai",
-        "label": "GPT",
-        "name": "OpenAI (GPT)",
+        "label": "OpenAI",
+        "name": "OpenAI",
         "description": "High-capability reasoning and structured writing models.",
         "icon": "cpu",
         "placeholder": "sk-...",
@@ -31,7 +31,7 @@ PROVIDERS = [
     {
         "id": "groq",
         "label": "Llama",
-        "name": "Groq / Meta (Llama)",
+        "name": "Meta (Llama)",
         "description": "Ultra-fast inference powered by open-weight Llama models.",
         "icon": "activity",
         "placeholder": "gsk_...",

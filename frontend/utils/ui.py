@@ -878,7 +878,7 @@ div[data-testid="stSelectbox"] input {{
 
 
 DEFAULT_SETTINGS = {
-    "default_llm": "GPT",
+    "default_llm": "OpenAI",
     "default_category": "General",
     "quality_threshold": 70.0,
     "max_iterations": 10,

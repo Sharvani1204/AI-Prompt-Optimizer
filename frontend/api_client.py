@@ -10,7 +10,7 @@ DEFAULT_BASE_URL = os.environ.get("PROMPTOPT_API_URL", "http://localhost:8000")
 USE_MOCKS = os.environ.get("USE_MOCKS", "false").lower() in ("1", "true", "yes")
 TIMEOUT = 120
 
-LLM_OPTIONS = ["GPT", "Gemini", "Claude", "Llama"]
+LLM_OPTIONS = ["OpenAI", "Gemini", "Claude", "Llama"]
 MODEL_NAME_MAP = {
     "GPT": "gpt-4o",
     "Gemini": "gemini-3.5-flash-lite",
@@ -18,12 +18,14 @@ MODEL_NAME_MAP = {
     "Llama": "openai/gpt-oss-20b",
 }
 PROVIDER_ENV_MAP = {
+    "OpenAI": "OPENAI_API_KEY",
     "GPT": "OPENAI_API_KEY",
     "Gemini": "GEMINI_API_KEY",
     "Claude": "ANTHROPIC_API_KEY",
     "Llama": "GROQ_API_KEY",
 }
 PROVIDER_KEY_MAP = {
+    "OpenAI": "openai",
     "GPT": "openai",
     "Gemini": "gemini",
     "Claude": "anthropic",
@@ -49,7 +51,7 @@ def friendly_llm_name(model_name: str) -> str:
         return "Unspecified"
     low = model_name.lower()
     if "gpt" in low:
-        return "GPT"
+        return "OpenAI"
     if "gemini" in low:
         return "Gemini"
     if "claude" in low:

@@ -432,6 +432,8 @@ if session_runs or active_opt:
             if ab1.button("Reuse Optimized Prompt", use_container_width=True, key="opt_res_reuse_btn"):
                 st.session_state["prompt"] = active_opt.get("optimized_prompt", "")
                 st.session_state["prompt_name"] = f"Optimized {api_client.format_prompt_id(pid)}"
+                st.session_state["analysis"] = None
+                st.toast("Optimized prompt loaded into Prompt Text editor.")
                 st.rerun()
             if ab2.button("→ Go to Compare Models", type="primary", use_container_width=True, key="opt_res_compare_btn"):
                 st.session_state["prompt"] = active_opt.get("original_prompt", "")

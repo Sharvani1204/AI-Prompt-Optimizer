@@ -226,7 +226,7 @@ def render_dashboard() -> None:
                 f"{lucide_icon('git-compare-arrows', 18, PALETTE['navy'])} **Compare Models**",
                 unsafe_allow_html=True,
             )
-            st.caption("Benchmark GPT, Gemini, Claude, and Llama responses.")
+            st.caption("Benchmark OpenAI, Gemini, Claude, and Llama responses.")
             if st.button("Compare Models", key="qa_compare", use_container_width=True):
                 st.session_state["active_view"] = "Compare Models"
                 st.rerun()
